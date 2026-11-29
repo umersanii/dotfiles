@@ -4,10 +4,24 @@ import qs.modules.common
 import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 
 StyledPopup {
     id: root
     property var ts
+
+    // ip of the row just copied; that row shows "Copied" for a moment
+    property string copiedIp: ""
+    // held in a property: StyledPopup's default slot is the single content item
+    property Timer copiedReset: Timer {
+        interval: 1200
+        onTriggered: root.copiedIp = ""
+    }
+    function copy(ip) {
+        Quickshell.clipboardText = ip;
+        copiedIp = ip;
+        copiedReset.restart();
+    }
 
     ColumnLayout {
         anchors.centerIn: parent
@@ -24,11 +38,14 @@ StyledPopup {
             value: root.ts.running ? "Connected" : "Disconnected"
             valueColor: root.ts.running ? "#ffffff" : "#8a8a8a"
         }
-        StyledPopupValueRow {
+        TailscaleDeviceRow {
             visible: root.ts.hostName !== ""
             icon: "computer"
-            label: root.ts.hostName
-            value: root.ts.selfIp
+            name: root.ts.hostName
+            ip: root.ts.selfIp
+            bold: true
+            copied: root.copiedIp !== "" && root.copiedIp === ip
+            onClicked: root.copy(ip)
         }
         StyledPopupValueRow {
             visible: root.ts.tailnet !== ""
@@ -58,31 +75,15 @@ StyledPopup {
 
         Repeater {
             model: root.ts.peers
-            delegate: RowLayout {
-                id: peerRow
+            delegate: TailscaleDeviceRow {
                 required property var modelData
-                spacing: 8
-                readonly property color fg: modelData.online ? "#ffffff" : "#8a8a8a"
-
-                MaterialSymbol {
-                    text: peerRow.modelData.os === "android" || peerRow.modelData.os === "iOS" ? "smartphone" : "computer"
-                    iconSize: Appearance.font.pixelSize.normal
-                    color: peerRow.fg
-                }
-                StyledText {
-                    Layout.minimumWidth: 110
-                    text: peerRow.modelData.name
-                    font.pixelSize: Appearance.font.pixelSize.small
-                    font.weight: peerRow.modelData.online ? Font.Medium : Font.Normal
-                    color: peerRow.fg
-                }
-                StyledText {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignRight
-                    text: peerRow.modelData.ip
-                    font.pixelSize: Appearance.font.pixelSize.small
-                    color: peerRow.fg
-                }
+                copied: root.copiedIp !== "" && root.copiedIp === ip
+                onClicked: root.copy(ip)
+                icon: modelData.os === "android" || modelData.os === "iOS" ? "smartphone" : "computer"
+                name: modelData.name
+                ip: modelData.ip
+                online: modelData.online
+                bold: modelData.online
             }
         }
     }
