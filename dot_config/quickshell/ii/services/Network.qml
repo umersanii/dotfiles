@@ -39,9 +39,9 @@ Singleton {
         : root.wifiEnabled
             ? (
                 root.networkStrength > 80 ? "signal_wifi_4_bar" :
-                root.networkStrength > 60 ? "signal_wifi_3_bar" :
-                root.networkStrength > 40 ? "signal_wifi_2_bar" :
-                root.networkStrength > 20 ? "signal_wifi_1_bar" :
+                root.networkStrength > 60 ? "network_wifi_3_bar" :
+                root.networkStrength > 40 ? "network_wifi_2_bar" :
+                root.networkStrength > 20 ? "network_wifi_1_bar" :
                 "signal_wifi_0_bar"
             )
             : (root.wifiStatus === "connecting")
