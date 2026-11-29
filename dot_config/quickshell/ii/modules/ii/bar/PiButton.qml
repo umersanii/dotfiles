@@ -31,6 +31,9 @@ MouseArea {
     property bool busy: false
     property var info: ({})
     property double lastUpdate: 0
+    // written by ~/.local/bin/pi-image-backup (root timer) after each good image
+    property string lastBackup: ""
+    readonly property real backupAgeDays: lastBackup ? (Date.now() - Date.parse(lastBackup)) / 86400000 : -1
 
     readonly property var health: info.health ?? null
     readonly property var pihole: info.pihole ?? null
@@ -56,6 +59,8 @@ MouseArea {
             if (!c.running) p.push(`${c.name} stopped`);
             else if (c.unhealthy) p.push(`${c.name} unhealthy`);
         }
+        // the job is weekly; 10+ days means it has been failing
+        if (backupAgeDays >= 10) p.push(`Image backup ${Math.floor(backupAgeDays)} days old`);
         return p;
     }
     readonly property bool hasProblem: problems.length > 0
@@ -63,6 +68,7 @@ MouseArea {
     readonly property color fg: !reachable ? "#8a8a8a" : hasProblem ? "#ff5555" : "#ffffff"
 
     function refresh() {
+        backupProc.running = true;
         if (statusProc.running) return;
         statusProc.running = true;
     }
@@ -117,6 +123,14 @@ MouseArea {
                     root.reachable = false;
                 }
             }
+        }
+    }
+
+    Process {
+        id: backupProc
+        command: ["cat", `${Quickshell.env("HOME")}/Backups/pi/last-success`]
+        stdout: StdioCollector {
+            onStreamFinished: root.lastBackup = text.trim()
         }
     }
 

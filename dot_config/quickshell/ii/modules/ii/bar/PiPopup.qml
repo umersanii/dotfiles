@@ -260,6 +260,21 @@ StyledPopup {
                     font.pixelSize: Appearance.font.pixelSize.small
                 }
             }
+            RowLayout {
+                spacing: 8
+                readonly property bool stale: root.pi.backupAgeDays >= 10
+                MaterialSymbol {
+                    text: "backup"
+                    iconSize: Appearance.font.pixelSize.large
+                    color: parent.stale ? root.red : root.grey
+                }
+                StyledText {
+                    text: root.pi.backupAgeDays < 0 ? "No image backup yet"
+                        : `Image backup · ${root.pi.backupAgeDays < 1 ? "today" : Math.floor(root.pi.backupAgeDays) + "d ago"}`
+                    color: parent.stale ? root.red : root.grey
+                    font.pixelSize: Appearance.font.pixelSize.small
+                }
+            }
         }
 
         // ── pi-hole ────────────────────────────────────────────
