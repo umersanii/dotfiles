@@ -432,11 +432,20 @@ Item { // Bar content region
             spacing: 5
             layoutDirection: Qt.RightToLeft
 
+            // Battery: first child of a RightToLeft row = far right, so it takes the screen-edge margin
+            BarGroup {
+                visible: (root.useShortenedForm < 2 && Battery.available)
+                Layout.alignment: Qt.AlignVCenter
+                Layout.rightMargin: Appearance.rounding.screenRounding
+                BatteryIndicator {
+                    Layout.alignment: Qt.AlignVCenter
+                }
+            }
+
             RippleButton { // Right sidebar button
                 id: rightSidebarButton
 
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                Layout.rightMargin: Appearance.rounding.screenRounding
                 Layout.fillWidth: false
 
                 implicitWidth: indicatorsRowLayout.implicitWidth + 12 * 2
@@ -521,16 +530,6 @@ Item { // Bar content region
                 id: kdeConnectButton
                 Layout.alignment: Qt.AlignVCenter
                 visible: deviceReachable
-            }
-
-            // Battery (Moved to far right and wrapped in BarGroup)
-            BarGroup {
-                visible: (root.useShortenedForm < 2 && Battery.available)
-                Layout.alignment: Qt.AlignVCenter
-                Layout.leftMargin: 4
-                BatteryIndicator {
-                    Layout.alignment: Qt.AlignVCenter
-                }
             }
 
             SysTray {

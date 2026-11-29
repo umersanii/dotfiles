@@ -13,7 +13,7 @@ import Quickshell.Io
 // Monochrome: white = healthy, mid-grey = unreachable, red = something needs you.
 MouseArea {
     id: root
-    implicitWidth: row.implicitWidth + 8
+    implicitWidth: 28
     implicitHeight: Appearance.sizes.barHeight
 
     hoverEnabled: !Config.options.bar.tooltips.clickToShow
@@ -128,25 +128,12 @@ MouseArea {
         }
     }
 
-    Row {
-        id: row
+    MaterialSymbol {
         anchors.centerIn: parent
-        spacing: 3
-
-        MaterialSymbol {
-            anchors.verticalCenter: parent.verticalCenter
-            text: "developer_board"
-            iconSize: Appearance.font.pixelSize.larger
-            color: root.fg
-            Behavior on color { ColorAnimation { duration: 200 } }
-        }
-        StyledText {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.reachable && root.health !== null
-            text: `${Math.round(root.health?.temp ?? 0)}°`
-            font.pixelSize: Appearance.font.pixelSize.small
-            color: root.fg
-        }
+        text: "developer_board"
+        iconSize: Appearance.font.pixelSize.larger
+        color: root.fg
+        Behavior on color { ColorAnimation { duration: 200 } }
     }
 
     PiPopup {
