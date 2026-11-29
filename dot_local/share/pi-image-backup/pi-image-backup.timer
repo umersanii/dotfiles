@@ -1,0 +1,11 @@
+[Unit]
+Description=Check daily whether the weekly Pi image backup is due
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+# laptop asleep at the scheduled time -> run on next wake
+Persistent=true
+
+[Install]
+WantedBy=timers.target

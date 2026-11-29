@@ -1,0 +1,14 @@
+[Unit]
+Description=Ready-to-flash image backup of the Raspberry Pi
+Wants=network-online.target
+After=network-online.target tailscaled.service
+
+[Service]
+Type=oneshot
+# root-owned copy of ~/.local/bin/pi-image-backup (re-run the install line after editing it)
+ExecStart=/usr/local/bin/pi-image-backup
+# 75 = Pi unreachable; not a failure, the daily timer retries tomorrow
+SuccessExitStatus=75
+# stay out of the way of whatever the laptop is doing
+Nice=19
+IOSchedulingClass=idle

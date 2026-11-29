@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Weekly ready-to-flash image of the Raspberry Pi, pulled to this laptop.
+#
+# The image is built once (MBR with the Pi's disk id, vfat boot + ext4 root) and then
+# kept current with rsync, so later runs only copy what changed. Imaging a live SD
+# card with dd gives a torn image; rsync of files plus fresh Postgres dumps does not.
+#
+# Restore: flash the .img to any card >= 64GB (e.g. `sudo dd if=raspberrypi.img of=/dev/sdX bs=4M status=progress conv=fsync`).
+# The disk id matches the original, so cmdline.txt/fstab PARTUUIDs resolve unchanged.
+# Database dumps land in /var/backups/pi-image/ inside the image.
+#
+# Runs as root (loop devices, ownership-preserving rsync); SSH runs as the user so
+# their key and known_hosts are used. Installed as pi-image-backup.{service,timer}.
+set -euo pipefail
+
+USER_NAME=sani
+PI=umersani@100.122.154.96
+OUT_DIR=/home/$USER_NAME/Backups/pi
+IMG=$OUT_DIR/raspberrypi.img
+MNT=/mnt/pi-image-backup
+
+DISK_ID=0xee3d4959      # must match the Pi's MBR identifier (root=PARTUUID=ee3d4959-02)
+BOOT_START=8192         # sectors, same layout as the original card
+BOOT_SECTORS=1048576    # 512 MiB
+ROOT_GIB=48             # fits any 64GB card; Pi uses ~29G
+SWAP_MB=2048            # /swapfile is excluded from the copy and recreated here
+
+ssh_pi() { runuser -u "$USER_NAME" -- ssh -o BatchMode=yes -o ConnectTimeout=15 "$PI" "$@"; }
+RSYNC_SSH="runuser -u $USER_NAME -- ssh -o BatchMode=yes -o ConnectTimeout=15"
+
+LOOP=""
+cleanup() {
+    mountpoint -q "$MNT/boot/firmware" && umount "$MNT/boot/firmware"
+    mountpoint -q "$MNT" && umount "$MNT"
+    [[ -n "$LOOP" ]] && losetup -d "$LOOP"
+    return 0
+}
+trap cleanup EXIT
+
+[[ $EUID -eq 0 ]] || { echo "must run as root" >&2; exit 1; }
+# the timer fires daily; only actually run once a week (pass --force to override),
+# so a day the Pi is offline just retries tomorrow instead of next week
+STAMP=$OUT_DIR/last-success
+if [[ "${1:-}" != "--force" && -f "$STAMP" ]] &&
+   (( $(date +%s) - $(date -d "$(cat "$STAMP")" +%s) < 7 * 86400 )); then
+    echo "last image from $(cat "$STAMP"), not due yet"; exit 0
+fi
+ssh_pi true || { echo "Pi unreachable, skipping this run" >&2; exit 75; }
+
+echo "==> dumping databases on the Pi"
+ssh_pi 'set -e
+    sudo -n mkdir -p /var/backups/pi-image
+    sudo -n -u postgres sh -c "cd / && pg_dumpall" | sudo -n tee /var/backups/pi-image/postgres-native.sql >/dev/null
+    docker exec umami-db pg_dumpall -U umami | sudo -n tee /var/backups/pi-image/umami-db.sql >/dev/null
+    sudo -n ls -lh /var/backups/pi-image/'
+
+mkdir -p "$OUT_DIR" "$MNT"
+if [[ ! -f "$IMG" ]]; then
+    echo "==> creating new image ($((ROOT_GIB + 1)) GiB sparse)"
+    root_start=$((BOOT_START + BOOT_SECTORS))
+    root_sectors=$((ROOT_GIB * 1024 * 1024 * 2))
+    truncate -s $(( (root_start + root_sectors) * 512 )) "$IMG"
+    sfdisk --quiet "$IMG" <<EOF
+label: dos
+label-id: $DISK_ID
+start=$BOOT_START, size=$BOOT_SECTORS, type=c
+start=$root_start, size=$root_sectors, type=83
+EOF
+    LOOP=$(losetup --show -fP "$IMG")
+    mkfs.vfat -F 32 -n bootfs "${LOOP}p1" >/dev/null
+    mkfs.ext4 -q -L rootfs "${LOOP}p2"
+else
+    LOOP=$(losetup --show -fP "$IMG")
+fi
+
+mount "${LOOP}p2" "$MNT"
+
+echo "==> syncing root filesystem"
+excludes=(/proc/* /sys/* /dev/* /run/* /tmp/* /mnt/* /media/* /lost+found
+          /boot/firmware/* /swapfile /var/cache/apt/archives/*.deb /var/tmp/*)
+# boot partition is NOT mounted yet, so --delete can't touch it; the image's own
+# /swapfile is protected from --delete-excluded so it isn't recreated every run
+rsync_args=(-aHAXx --numeric-ids --delete --delete-excluded --info=stats1
+            --filter="P /swapfile" --filter="P /lost+found"
+            --rsync-path="sudo -n rsync" -e "$RSYNC_SSH")
+for e in "${excludes[@]}"; do rsync_args+=(--exclude="$e"); done
+# 24 = some files vanished mid-copy (normal on a live system)
+rsync "${rsync_args[@]}" "$PI:/" "$MNT/" || [[ $? -eq 24 ]]
+
+echo "==> syncing boot partition"
+mkdir -p "$MNT/boot/firmware"
+mount "${LOOP}p1" "$MNT/boot/firmware"
+rsync -rt --delete --modify-window=2 --info=stats1 \
+    --rsync-path="sudo -n rsync" -e "$RSYNC_SSH" "$PI:/boot/firmware/" "$MNT/boot/firmware/"
+
+if [[ ! -f "$MNT/swapfile" ]]; then
+    echo "==> recreating /swapfile"
+    dd if=/dev/zero of="$MNT/swapfile" bs=1M count=$SWAP_MB status=none
+    chmod 600 "$MNT/swapfile"
+    mkswap -q "$MNT/swapfile"
+fi
+
+umount "$MNT/boot/firmware" "$MNT"
+e2fsck -fy "${LOOP}p2" >/dev/null || [[ $? -le 1 ]]
+losetup -d "$LOOP"; LOOP=""
+chown "$USER_NAME:$USER_NAME" "$IMG"
+date -Is > "$STAMP"
+chown "$USER_NAME:$USER_NAME" "$STAMP"
+echo "==> done: $IMG ($(du -h "$IMG" | cut -f1) on disk)"
