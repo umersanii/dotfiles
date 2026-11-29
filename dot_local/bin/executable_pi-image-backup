@@ -45,6 +45,8 @@ if [[ "${1:-}" != "--force" && -f "$STAMP" ]] &&
    (( $(date +%s) - $(date -d "$(cat "$STAMP")" +%s) < 7 * 86400 )); then
     echo "last image from $(cat "$STAMP"), not due yet"; exit 0
 fi
+modprobe -q loop 2>/dev/null || [[ -d /sys/module/loop ]] || {
+    echo "loop module unavailable (kernel upgraded without reboot?) - reboot, then it runs on the next timer" >&2; exit 75; }
 ssh_pi true || { echo "Pi unreachable, skipping this run" >&2; exit 75; }
 
 echo "==> dumping databases on the Pi"
@@ -57,18 +59,25 @@ ssh_pi 'set -e
 mkdir -p "$OUT_DIR" "$MNT"
 if [[ ! -f "$IMG" ]]; then
     echo "==> creating new image ($((ROOT_GIB + 1)) GiB sparse)"
+    # built under a temp name and renamed only once formatted, so a failed first run
+    # can't leave a blank image that later runs would try to mount
+    NEW=$IMG.new
+    rm -f "$NEW"
     root_start=$((BOOT_START + BOOT_SECTORS))
     root_sectors=$((ROOT_GIB * 1024 * 1024 * 2))
-    truncate -s $(( (root_start + root_sectors) * 512 )) "$IMG"
-    sfdisk --quiet "$IMG" <<EOF
+    truncate -s $(( (root_start + root_sectors) * 512 )) "$NEW"
+    sfdisk --quiet "$NEW" <<EOF
 label: dos
 label-id: $DISK_ID
 start=$BOOT_START, size=$BOOT_SECTORS, type=c
 start=$root_start, size=$root_sectors, type=83
 EOF
-    LOOP=$(losetup --show -fP "$IMG")
+    LOOP=$(losetup --show -fP "$NEW")
     mkfs.vfat -F 32 -n bootfs "${LOOP}p1" >/dev/null
     mkfs.ext4 -q -L rootfs "${LOOP}p2"
+    losetup -d "$LOOP"; LOOP=""
+    mv "$NEW" "$IMG"
+    LOOP=$(losetup --show -fP "$IMG")
 else
     LOOP=$(losetup --show -fP "$IMG")
 fi
