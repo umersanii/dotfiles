@@ -57,6 +57,8 @@ ssh_pi 'set -e
     sudo -n ls -lh /var/backups/pi-image/'
 
 mkdir -p "$OUT_DIR" "$MNT"
+chown "$USER_NAME:$USER_NAME" "$OUT_DIR"
+chown "$USER_NAME:$USER_NAME" "$OUT_DIR"
 if [[ ! -f "$IMG" ]]; then
     echo "==> creating new image ($((ROOT_GIB + 1)) GiB sparse)"
     # built under a temp name and renamed only once formatted, so a failed first run
