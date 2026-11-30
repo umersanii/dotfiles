@@ -82,10 +82,10 @@ Scope {
                     GlobalStates.overviewOpen = false;
                 } else if (event.key === Qt.Key_Left) {
                     if (!overviewScope.searchingText.trim())
-                        Hyprland.dispatch("workspace r-1");
+                        Hyprland.dispatch(`hl.dsp.focus({ workspace = "r-1" })`);
                 } else if (event.key === Qt.Key_Right) {
                     if (!overviewScope.searchingText.trim())
-                        Hyprland.dispatch("workspace r+1");
+                        Hyprland.dispatch(`hl.dsp.focus({ workspace = "r+1" })`);
                 }
             }
 
