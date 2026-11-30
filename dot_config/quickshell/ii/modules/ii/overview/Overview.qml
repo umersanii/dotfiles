@@ -81,10 +81,10 @@ Scope {
                 if (event.key === Qt.Key_Escape) {
                     GlobalStates.overviewOpen = false;
                 } else if (event.key === Qt.Key_Left) {
-                    if (!overviewScope.searchingText)
+                    if (!overviewScope.searchingText.trim())
                         Hyprland.dispatch("workspace r-1");
                 } else if (event.key === Qt.Key_Right) {
-                    if (!overviewScope.searchingText)
+                    if (!overviewScope.searchingText.trim())
                         Hyprland.dispatch("workspace r+1");
                 }
             }
@@ -103,7 +103,7 @@ Scope {
                 active: GlobalStates.overviewOpen && (Config?.options.overview.enable ?? true)
                 sourceComponent: OverviewWidget {
                     screen: panelWindow.screen
-                    visible: (overviewScope.searchingText == "")
+                    visible: (overviewScope.searchingText.trim() == "")
                 }
             }
         }
@@ -121,7 +121,7 @@ Scope {
             id: secondaryPanelWindow
             required property var modelData
             screen: modelData
-            visible: GlobalStates.overviewOpen && overviewScope.searchingText == ""
+            visible: GlobalStates.overviewOpen && overviewScope.searchingText.trim() == ""
 
             WlrLayershell.namespace: "quickshell:overview"
             WlrLayershell.layer: WlrLayer.Top
