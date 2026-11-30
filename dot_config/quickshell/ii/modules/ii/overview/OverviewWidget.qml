@@ -295,9 +295,11 @@ Item {
                                     updateWindowPosition.restart()
                                     return
                                 }
-                                const percentageX = Math.round((window.x - xOffset) / root.workspaceImplicitWidth * 100)
-                                const percentageY = Math.round((window.y - yOffset) / root.workspaceImplicitHeight * 100)
-                                Hyprland.dispatch(`movewindowpixel exact ${percentageX}% ${percentageY}%, address:${window.windowData?.address}`)
+                                // Lua dispatcher takes absolute global pixels, not monitor percentages
+                                const md = root.monitorData
+                                const pixelX = Math.round(md.x + (window.x - xOffset) / root.workspaceImplicitWidth * md.width / md.scale)
+                                const pixelY = Math.round(md.y + (window.y - yOffset) / root.workspaceImplicitHeight * md.height / md.scale)
+                                Hyprland.dispatch(`hl.dsp.window.move({ x = ${pixelX}, y = ${pixelY}, window = "address:${window.windowData?.address}" })`)
                             }
                         }
                         onClicked: (event) => {
