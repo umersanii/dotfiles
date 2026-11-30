@@ -2,7 +2,7 @@
 # Toggle live subtitle overlay window
 
 if hyprctl clients -j | jq -e '.[] | select(.title == "whisper-subs")' > /dev/null 2>&1
-    hyprctl dispatch closewindow title:whisper-subs
+    hyprctl dispatch 'hl.dsp.window.close({ window = "title:^whisper-subs$" })'
 else
     kitty \
         --title whisper-subs \
