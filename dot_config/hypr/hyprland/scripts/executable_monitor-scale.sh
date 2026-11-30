@@ -30,7 +30,7 @@ while [ "$ATTEMPT" -lt 10 ]; do
         REQUEST_SCALE=$(awk -v s="$REQUEST_SCALE" -v st="$STEP" 'BEGIN { v = s - st; if (v < 0.1) v = 0.1; printf "%.4f", v }')
     fi
 
-    hyprctl keyword monitor "$NAME, ${WIDTH}x${HEIGHT}@${REFRESH}, ${X}x${Y}, ${REQUEST_SCALE}" >/dev/null
+    hyprctl dispatch "function() hl.monitor({ output = \"$NAME\", mode = \"${WIDTH}x${HEIGHT}@${REFRESH}\", position = \"${X}x${Y}\", scale = ${REQUEST_SCALE} }) end" >/dev/null
     sleep 0.05
     APPLIED_SCALE=$(hyprctl monitors -j | jq -r --arg n "$NAME" '.[] | select(.name==$n) | .scale')
 

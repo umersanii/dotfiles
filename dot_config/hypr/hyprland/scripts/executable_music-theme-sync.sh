@@ -105,7 +105,7 @@ restore_wall() {
 restore_base() {
     # Border reset runs even without a snapshot: a previous instance may have
     # tinted the border, then died without restoring it
-    hyprctl keyword general:col.active_border "rgba(FFFFFFFF)" >/dev/null 2>&1
+    hyprctl dispatch 'function() hl.config({ general = { col = { active_border = "rgba(FFFFFFFF)" } } }) end' >/dev/null 2>&1
     restore_wall
     [ -f "$BASE_FILE" ] || return
     cp "$BASE_FILE" "$COLORS"
@@ -127,7 +127,7 @@ apply_music() {
     # Tint the hyprland active window border with the music accent
     accent=$(jq -r '.primary // empty' "$LIVE" | tr -cd '0-9a-fA-F')
     if [[ ${#accent} -eq 6 ]]; then
-        hyprctl keyword general:col.active_border "rgba(${accent}FF)" >/dev/null 2>&1
+        hyprctl dispatch "function() hl.config({ general = { col = { active_border = \"rgba(${accent}FF)\" } } }) end" >/dev/null 2>&1
     fi
     # Tint the wallpaper with the raw key color (truer to the album art than
     # matugen's tonal primary)
