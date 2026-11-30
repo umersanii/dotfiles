@@ -89,7 +89,7 @@ Item {
         onWheel: (event) => {
             const nextWorkspaceId = Math.max(1, root.effectiveActiveWorkspaceId + (event.angleDelta.y < 0 ? 1 : -1));
             if (event.angleDelta.y !== 0)
-                Hyprland.dispatch(`workspace ${nextWorkspaceId}`);
+                Hyprland.dispatch(`hl.dsp.focus({ workspace = "${nextWorkspaceId}" })`);
         }
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
     }
@@ -99,7 +99,7 @@ Item {
         acceptedButtons: Qt.BackButton
         onPressed: (event) => {
             if (event.button === Qt.BackButton) {
-                Hyprland.dispatch(`togglespecialworkspace`);
+                Hyprland.dispatch(`hl.dsp.workspace.toggle_special("special")`);
             } 
         }
     }
@@ -198,7 +198,7 @@ Item {
                 property int workspaceValue: workspaceGroup * root.workspacesShown + index + 1
                 implicitHeight: vertical ? Appearance.sizes.verticalBarWidth : Appearance.sizes.barHeight
                 implicitWidth: vertical ? Appearance.sizes.verticalBarWidth : Appearance.sizes.verticalBarWidth
-                onPressed: Hyprland.dispatch(`workspace ${workspaceValue}`)
+                onPressed: Hyprland.dispatch(`hl.dsp.focus({ workspace = "${workspaceValue}" })`)
                 width: vertical ? undefined : workspaceButtonWidth
                 height: vertical ? workspaceButtonWidth : undefined
 
