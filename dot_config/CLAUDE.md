@@ -25,6 +25,12 @@ chezmoi status
 chezmoi edit ~/.config/<path/to/file>
 ```
 
+- The Bash tool runs bash, not fish. Wrap fish-only syntax (`for`, `set`, `string split`) in `fish -c '...'`.
+- Install packages with `sudo pacman -Syu --needed <pkgs>`, never `pacman -S` alone: a stale package list makes pacman request files mirrors already removed (404s).
+- After a Qt update, rebuild the pinned quickshell (`illogical-impulse-quickshell-git`, commit 4f508be) or it may crash: `cd ~/.cache/dots-hyprland/sdata/dist-arch/illogical-impulse-quickshell-git; makepkg -sif --noconfirm`. `quickshell-check.hook` prints the Qt mismatch warning.
+- After editing `~/.local/bin/pi-image-backup`, rerun `sudo install -m755 ~/.local/bin/pi-image-backup /usr/local/bin/`: the weekly timer runs the root-owned copy.
+- Anything needing sudo: the agent can't enter a password, so ask the user to run it.
+
 ## Architecture
 
 - **Source directory**: `~/.local/share/chezmoi/dot_config/` maps to `~/.config/`
@@ -37,7 +43,7 @@ chezmoi edit ~/.config/<path/to/file>
 - **Shell**: Fish — config in `fish/`
 - **Bar/UI**: Quickshell (QML) — `quickshell/ii/` (main panel), `quickshell/waffle/` (alt panel)
 - **Theme**: Matugen (Material You) — generates colors for GTK, Hyprland, Fuzzel, KDE
-- **Terminal**: Kitty, Foot
+- **Terminal**: Kitty (foot is not installed; use kitty for new terminal windows)
 - **Prompt**: Starship
 
 ## Editing Workflow
@@ -61,7 +67,7 @@ The rice is **monochrome: the UI is black & white; color comes only from content
 - **Allowed color**: content-derived accents (muser album-art accent via `cava-colors.py`, wallpaper/media itself) and error/destructive states (red `#ff5555`). Nothing else gets hue.
 - **Hierarchy by brightness, not hue**: most important = white, secondary = mid-grey `#8a8a8a`, tertiary = dark `#262626`. Use exact hex values, never named colors (`green`, `cyan`) that resolve through a terminal palette.
 - **Single source of truth per surface**: hardcoded B&W overrides win; matugen must not also generate for that surface (e.g. `enableQtApps: false` in `illogical-impulse/config.json` because Qt uses the hand-made `~/.local/share/color-schemes/BlackWhite.colors`).
-- **Consistency checklist** when touching theming: GTK3/4 (`adw-gtk3-dark` + B&W `gtk.css`), Qt/KDE (`BlackWhite` scheme in `kdeglobals`), Hyprland borders (`hypr/custom/colors-override.conf`), Fuzzel, Starship, cursor (Bibata-Modern-Classic 24 via `XCURSOR_*` in `hypr/custom/env.conf` + `~/.icons/default`), icons (Tela-circle-black).
+- **Consistency checklist** when touching theming: GTK3/4 (`adw-gtk3-dark` + B&W `gtk.css`), Qt/KDE (`BlackWhite` scheme in `kdeglobals`), Hyprland borders (`hypr/custom/colors-override.conf`), Fuzzel, Starship, cursor (Bibata-Modern-Classic 24 via `XCURSOR_*` in `hypr/custom/env.conf` + `~/.icons/default`), icons (Tela-circle-black), Yazi (`yazi/theme.toml`).
 - **Readability over effects**: windows stay opaque (`custom/general.conf`); focus is shown by `dim_inactive`, not transparency.
 - **Shape & motion**: rounding 18 / `rounding_power 2.4`, Material 3 expressive curves, exits faster than entrances. Keep new surfaces in line.
 - **Kitty is out of scope** for theme changes unless explicitly asked.
@@ -72,3 +78,9 @@ The rice is **monochrome: the UI is black & white; color comes only from content
 When changing `hypr/monitors.conf` from mirror mode to extended, Quickshell won't spawn background/bar layers on the new monitor even after `hyprctl reload` or restarting Quickshell. This is because Wayland clients need a `wl_output` announcement event, which only happens on a physical hotplug.
 
 **Fix**: Unplug and replug the HDMI cable after applying the config change.
+
+### Lutris overwrites hand-edited game configs
+Lutris keeps each game's config in memory and writes it back over the YAML in `~/.local/share/lutris/games/`. Quit Lutris before editing a game's YAML by hand, or the edit gets reverted.
+
+### Lutris game seems stuck downloading Proton before launch
+With Wine version set to `GE-Proton` (latest), umu checks GitHub on each launch and downloads any newer GE-Proton (~500 MB) first. Pin a specific installed version in Lutris → Configure → Runner options → Wine version.
