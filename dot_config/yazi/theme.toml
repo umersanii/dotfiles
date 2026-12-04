@@ -1,0 +1,67 @@
+# Monochrome — hierarchy by brightness; red only for errors/destructive.
+[mgr]
+cwd            = { fg = "#ffffff", bold = true }
+hovered        = { fg = "#000000", bg = "#ffffff" }
+preview_hovered = { underline = true }
+find_keyword   = { fg = "#ffffff", bold = true, underline = true }
+find_position  = { fg = "#8a8a8a" }
+marker_selected = { fg = "#ffffff", bg = "#ffffff" }
+marker_copied   = { fg = "#8a8a8a", bg = "#8a8a8a" }
+marker_cut      = { fg = "#ff5555", bg = "#ff5555" }
+marker_marked   = { fg = "#8a8a8a", bg = "#8a8a8a" }
+tab_active     = { fg = "#000000", bg = "#ffffff" }
+tab_inactive   = { fg = "#8a8a8a", bg = "#262626" }
+count_copied   = { fg = "#000000", bg = "#8a8a8a" }
+count_cut      = { fg = "#000000", bg = "#ff5555" }
+count_selected = { fg = "#000000", bg = "#ffffff" }
+border_symbol  = "│"
+border_style   = { fg = "#262626" }
+
+[mode]
+normal_main = { fg = "#000000", bg = "#ffffff", bold = true }
+normal_alt  = { fg = "#ffffff", bg = "#262626" }
+select_main = { fg = "#000000", bg = "#8a8a8a", bold = true }
+select_alt  = { fg = "#ffffff", bg = "#262626" }
+unset_main  = { fg = "#000000", bg = "#ff5555", bold = true }
+unset_alt   = { fg = "#ffffff", bg = "#262626" }
+
+[status]
+perm_type  = { fg = "#ffffff" }
+perm_read  = { fg = "#8a8a8a" }
+perm_write = { fg = "#ffffff" }
+perm_exec  = { fg = "#8a8a8a" }
+perm_sep   = { fg = "#262626" }
+progress_label  = { fg = "#ffffff", bold = true }
+progress_normal = { fg = "#ffffff", bg = "#262626" }
+progress_error  = { fg = "#ff5555", bg = "#262626" }
+
+[input]
+border   = { fg = "#8a8a8a" }
+selected = { reversed = true }
+
+[cmp]
+border = { fg = "#8a8a8a" }
+
+[tasks]
+border  = { fg = "#8a8a8a" }
+hovered = { fg = "#ffffff", underline = true }
+
+[which]
+mask         = { bg = "#000000" }
+cand         = { fg = "#ffffff" }
+desc         = { fg = "#8a8a8a" }
+separator_style = { fg = "#262626" }
+
+[help]
+on      = { fg = "#ffffff" }
+run     = { fg = "#8a8a8a" }
+hovered = { reversed = true, bold = true }
+footer  = { fg = "#000000", bg = "#ffffff" }
+
+[filetype]
+rules = [
+  { mime = "*", is = "orphan", fg = "#ff5555" },
+  { url = "*/", fg = "#ffffff", bold = true },
+  { url = "*", is = "exec", fg = "#ffffff" },
+  { url = "*", fg = "#8a8a8a" },
+]
