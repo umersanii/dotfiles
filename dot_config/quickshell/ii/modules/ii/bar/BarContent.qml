@@ -524,6 +524,7 @@ Item { // Bar content region
 
             PiButton {
                 Layout.alignment: Qt.AlignVCenter
+                visible: reachable
             }
 
             KdeConnectButton {

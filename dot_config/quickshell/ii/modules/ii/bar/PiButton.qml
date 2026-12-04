@@ -10,7 +10,8 @@ import Quickshell.Io
 // Raspberry Pi health at a glance. The status script lives in this config
 // (scripts/pi/pi-status.py) and is piped over SSH on every poll, so there is
 // nothing to deploy on the Pi.
-// Monochrome: white = healthy, mid-grey = unreachable, red = something needs you.
+// Monochrome: white = healthy, red = something needs you. Hidden from the bar
+// (BarContent: visible: reachable) while unreachable; polling keeps running.
 MouseArea {
     id: root
     implicitWidth: 28
