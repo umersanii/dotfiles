@@ -219,6 +219,15 @@ Singleton {
                 property string wallpaperPath: ""
                 property string thumbnailPath: ""
                 property bool hideWhenFullscreen: true
+                property JsonObject ascii: JsonObject { // live ASCII rendering of the wallpaper
+                    property bool enable: true
+                    property real cellWidth: 8
+                    property real cellHeight: 14.4
+                    property int fps: 30
+                    property real wind: 0.8 // sway strength, in cells
+                    property bool rain: true
+                    property real brightness: 1
+                }
                 property JsonObject parallax: JsonObject {
                     property bool vertical: false
                     property bool autoVertical: false

@@ -130,7 +130,7 @@ Variants {
             // Wallpaper
             StyledImage {
                 id: wallpaper
-                visible: opacity > 0 && !blurLoader.active
+                visible: opacity > 0 && !blurLoader.active && !asciiLoader.active
                 opacity: (status === Image.Ready && !bgRoot.wallpaperIsVideo) ? 1 : 0
                 cache: false
                 smooth: false
@@ -180,6 +180,16 @@ Variants {
                 }
                 width: bgRoot.wallpaperWidth / bgRoot.wallpaperToScreenRatio * bgRoot.effectiveWallpaperScale
                 height: bgRoot.wallpaperHeight / bgRoot.wallpaperToScreenRatio * bgRoot.effectiveWallpaperScale
+            }
+
+            // Live ASCII art version of the wallpaper; follows the wallpaper's parallax
+            Loader {
+                id: asciiLoader
+                active: Config.options.background.ascii.enable && !bgRoot.wallpaperIsVideo && !bgRoot.wallpaperSafetyTriggered && !blurLoader.active
+                anchors.fill: wallpaper
+                sourceComponent: AsciiWallpaper {
+                    imageSource: bgRoot.wallpaperPath
+                }
             }
 
             Loader {
