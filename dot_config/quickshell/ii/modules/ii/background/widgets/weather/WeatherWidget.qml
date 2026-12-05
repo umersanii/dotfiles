@@ -24,7 +24,7 @@ AbstractBackgroundWidget {
         anchors.fill: parent
         shape: MaterialShape.Shape.Pill
         // Neutral surface — accents only in the temperature text and icon
-        color: Appearance.colors.colSurfaceContainerHigh
+        color: Appearance.m3colors.m3surfaceContainerHigh // opaque: ignore global transparency
         implicitSize: 210
 
         StyledText {
