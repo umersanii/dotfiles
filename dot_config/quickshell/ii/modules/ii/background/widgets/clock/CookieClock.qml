@@ -22,7 +22,7 @@ Item {
     property color colShadow: Appearance.colors.colShadow
     // Neutral surface so the music accent merge never floods the whole blob;
     // accents live in the hands, text and info marks only
-    property color colBackground: Appearance.colors.colSurfaceContainerHigh
+    property color colBackground: Appearance.m3colors.m3surfaceContainerHigh // opaque: ignore global transparency
     property color colOnBackground: ColorUtils.mix(Appearance.colors.colSecondary, colBackground, 0.15)
     property color colBackgroundInfo: ColorUtils.mix(Appearance.colors.colPrimary, colBackground, 0.55)
     property color colHourHand: Appearance.colors.colPrimary
