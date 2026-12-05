@@ -1,10 +1,11 @@
 [mgr]
 ratio          = [1, 3, 4]
-sort_by        = "natural"
+sort_by        = "mtime"
+sort_reverse   = true
 sort_dir_first = true
 show_hidden    = false
 show_symlink   = true
-linemode       = "size"
+linemode       = "mtime"
 
 [preview]
 max_width  = 1200
