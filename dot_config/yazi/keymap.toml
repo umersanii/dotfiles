@@ -1,0 +1,12 @@
+# Extra keys on top of yazi's defaults (prepend = defaults stay).
+# Shell commands run in sh: $@ = selected files (hovered if none), $0 = hovered file.
+
+[[mgr.prepend_keymap]]
+on   = [ "c", "y" ]
+run  = 'shell -- for f in "$@"; do printf "file://%s\n" "$f"; done | wl-copy -t text/uri-list'
+desc = "Copy file(s) to system clipboard"
+
+[[mgr.prepend_keymap]]
+on   = [ "c", "i" ]
+run  = 'shell -- wl-copy < "$0"'
+desc = "Copy file contents (image/text) to system clipboard"
