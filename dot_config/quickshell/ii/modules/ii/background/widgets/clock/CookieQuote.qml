@@ -30,7 +30,7 @@ Item {
         implicitHeight: quoteRow.implicitHeight + 4 * 2
         radius: Appearance.rounding.small
         // Neutral surface — accent stays in the icon/text color
-        color: Appearance.colors.colSurfaceContainerHigh
+        color: Appearance.m3colors.m3surfaceContainerHigh // opaque: ignore global transparency
 
         Row {
             id: quoteRow
