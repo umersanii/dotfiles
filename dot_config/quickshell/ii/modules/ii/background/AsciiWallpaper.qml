@@ -51,6 +51,7 @@ Item {
         property real rain: root.cfg.rain ? 1 : 0
         property real contrast: root.cfg.contrast
         property real edgeContrast: root.cfg.edgeContrast
+        property real invert: root.cfg.invert ? 1 : 0
         fragmentShader: Qt.resolvedUrl("shaders/ascii-cells.frag.qsb")
     }
     ShaderEffectSource {

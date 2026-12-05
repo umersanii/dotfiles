@@ -229,6 +229,7 @@ Singleton {
                     property real brightness: 1
                     property real contrast: 1.5 // sharpens glyph shape within a cell
                     property real edgeContrast: 1.6 // sharpens edges between cells
+                    property bool invert: false // true = dark parts of the wallpaper become bright glyphs
                 }
                 property JsonObject parallax: JsonObject {
                     property bool vertical: false

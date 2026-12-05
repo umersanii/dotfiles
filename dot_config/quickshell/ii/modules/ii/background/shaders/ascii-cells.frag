@@ -22,6 +22,7 @@ layout(std140, binding = 0) uniform buf {
     float rain;         // 0 = off, 1 = on
     float contrast;     // global contrast exponent (>= 1)
     float edgeContrast; // directional contrast exponent (>= 1)
+    float invert;       // 1 = dark parts of the wallpaper become bright glyphs
 };
 
 layout(binding = 1) uniform sampler2D source;
@@ -45,8 +46,18 @@ float noise(vec2 p) {
 }
 
 float lumAt(vec2 uv) {
-    float L = dot(texture(source, clamp(uv, 0.0, 1.0)).rgb, vec3(0.2126, 0.7152, 0.0722));
-    return pow(smoothstep(0.02, 0.75, L), 0.75); // lift mid-greys so they carry ink
+    return dot(texture(source, clamp(uv, 0.0, 1.0)).rgb, vec3(0.2126, 0.7152, 0.0722));
+}
+
+// Raw brightness -> ink amount.
+// Normal: lift mid-greys so they carry ink.
+// Invert: ink where the image is darker than its surroundings (bg), so dark
+// figures against a lit background become bright, while uniformly dark areas
+// (floor, shadows) stay quiet.
+float shade(float x, float bg) {
+    if (invert > 0.5)
+        return pow(smoothstep(0.02, 0.28, bg - x) * smoothstep(0.6, 0.2, x), 0.8);
+    return pow(smoothstep(0.02, 0.75, x), 0.75);
 }
 
 // Mean brightness inside a circle centred at p (cell-normalized coords of `base` cell)
@@ -88,6 +99,20 @@ void main() {
     e[3] = circle(base, vec2(1.30, 0.54));
     e[4] = max(circle(base, vec2(-0.30, 0.74)), circle(base, vec2(0.30, 1.18)));
     e[5] = max(circle(base, vec2(1.30, 0.82)), circle(base, vec2(0.70, 1.25)));
+
+    // Local background brightness: two rings of samples 4 and 9 cells out
+    vec2 centre = (base + 0.5) / grid;
+    float bg = 0.0;
+    for (int k = 0; k < 8; k++) {
+        float ang = float(k) * 0.785398 + 0.39;
+        vec2 dir = vec2(cos(ang), sin(ang) * cellAspect);
+        bg += lumAt(centre + dir * 4.0 / grid) + lumAt(centre + dir * 9.0 / grid);
+    }
+    bg /= 16.0;
+    for (int i = 0; i < 6; i++) {
+        v[i] = shade(v[i], bg);
+        e[i] = shade(e[i], bg);
+    }
 
     // Rain: some columns carry a falling drop with a fading tail
     float colSeed = hash(vec2(cell.x, 3.1));
