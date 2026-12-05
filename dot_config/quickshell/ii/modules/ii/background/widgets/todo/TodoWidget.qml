@@ -34,7 +34,7 @@ AbstractBackgroundWidget {
     Rectangle {
         id: backgroundShape
         anchors.fill: parent
-        color: Appearance.colors.colLayer1
+        color: Appearance.m3colors.m3surfaceContainerLow // opaque: ignore global transparency
         radius: Appearance.rounding.large
         border.width: 1
         border.color: Appearance.colors.colLayer0Border
