@@ -227,6 +227,8 @@ Singleton {
                     property real wind: 0.8 // sway strength, in cells
                     property bool rain: true
                     property real brightness: 1
+                    property real contrast: 1.5 // sharpens glyph shape within a cell
+                    property real edgeContrast: 1.6 // sharpens edges between cells
                 }
                 property JsonObject parallax: JsonObject {
                     property bool vertical: false

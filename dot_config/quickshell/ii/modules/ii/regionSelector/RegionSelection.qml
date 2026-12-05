@@ -329,9 +329,14 @@ PanelWindow {
             }
             onReleased: (mouse) => {
                 // Detect if it was a click -> Try to select targeted region
-                if (root.draggingX === root.dragStartX && root.draggingY === root.dragStartY) {
+                // Treat tiny jitter (e.g. touchpad 2-finger right-click) as a click, not a drag
+                if (Math.abs(root.draggingX - root.dragStartX) < 6 && Math.abs(root.draggingY - root.dragStartY) < 6) {
                     if (root.targetedRegionValid()) {
                         root.setRegionToTargeted();
+                    } else {
+                        // Nothing under cursor: keep selector open instead of silently dismissing
+                        root.dragging = false;
+                        return;
                     }
                 }
                 // Circle dragging?
