@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Remind once (per stale stretch) to update when no full `pacman -Syu` has run for THRESHOLD_DAYS.
+# Run daily by ~/.config/systemd/user/update-reminder.timer.
+set -euo pipefail
+
+THRESHOLD_DAYS="${UPDATE_REMINDER_DAYS:-14}"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/update-reminder"
+STATE_FILE="$STATE_DIR/notified-for"
+UPDATE_CMD="kitty -1 --hold=yes fish -i -c 'pkexec pacman -Syu'"
+
+last_line=$(grep "starting full system upgrade" /var/log/pacman.log | tail -n1 || true)
+[[ -z "$last_line" ]] && exit 0
+last_ts=${last_line:1:24}                      # e.g. 2026-12-04T17:13:48+0500
+last_epoch=$(date -d "$last_ts" +%s)
+days=$(( ( $(date +%s) - last_epoch ) / 86400 ))
+
+(( days < THRESHOLD_DAYS )) && exit 0
+
+mkdir -p "$STATE_DIR"
+# Already reminded since this last upgrade: stay quiet until the next upgrade.
+[[ -f "$STATE_FILE" && "$(cat "$STATE_FILE")" == "$last_ts" ]] && exit 0
+echo "$last_ts" > "$STATE_FILE"
+
+count=$(checkupdates 2>/dev/null | wc -l || true)
+body="Last full update was $days days ago."
+(( count > 0 )) && body="$body $count packages are waiting."
+
+action=$(notify-send --app-name="System" --icon=system-software-update \
+    --action=update="Update now" --wait \
+    "Time to update" "$body" || true)
+
+if [[ "$action" == "update" ]]; then
+    setsid -f sh -c "$UPDATE_CMD" >/dev/null 2>&1
+fi

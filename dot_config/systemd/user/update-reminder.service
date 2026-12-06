@@ -1,0 +1,7 @@
+[Unit]
+Description=Remind once to update when the system has gone too long without pacman -Syu
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/update-reminder
