@@ -39,6 +39,13 @@ hl.bind("SUPER + ALT + K", qs("quickshell:subtitlesToggle"), { description = "To
 -- ######## Hardware / look ########
 hl.bind("XF86MonBrightnessUp", exec("brightnessctl -c backlight s 5%+"), { locked = true, repeating = true })
 hl.bind("XF86MonBrightnessDown", exec("brightnessctl -c backlight s 5%-"), { locked = true, repeating = true })
+-- Super + top row = media keys (works with Fn-lock on, where the row sends plain F1–F6)
+hl.bind("SUPER + F1", exec("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true, description = "Mute" })
+hl.bind("SUPER + F2", exec("wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%-"), { locked = true, repeating = true, description = "Volume down" })
+hl.bind("SUPER + F3", exec("wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%+ -l 1.5"), { locked = true, repeating = true, description = "Volume up" })
+hl.bind("SUPER + F4", exec("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), { locked = true, description = "Mic mute" })
+hl.bind("SUPER + F5", exec("brightnessctl -c backlight s 5%-"), { locked = true, repeating = true, description = "Brightness down" })
+hl.bind("SUPER + F6", exec("brightnessctl -c backlight s 5%+"), { locked = true, repeating = true, description = "Brightness up" })
 hl.bind("SUPER + ALT + F7", exec(scripts .. "legion_rgb.sh white-breathing"), { description = "Keyboard RGB breathing" })
 hl.bind("SUPER + ALT + F8", exec(scripts .. "legion_rgb.sh cycle-effect"), { description = "Keyboard RGB next effect" })
 hl.bind("SUPER + ALT + F9", exec(scripts .. "legion_rgb.sh off"), { description = "Keyboard RGB off" })
