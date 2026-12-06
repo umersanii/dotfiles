@@ -35,14 +35,6 @@ Item { // Bar content region
         implicitWidth: 28
         implicitHeight: 28
         property bool updatesAvailable: Updates.anyUpdates
-        property bool shouldAnimate: Updates.shouldAnimate
-        property real glowOpacity: 0
-
-        onShouldAnimateChanged: {
-            if (!shouldAnimate) {
-                glowOpacity = 0;
-            }
-        }
 
         Rectangle {
             anchors.fill: parent
@@ -76,27 +68,10 @@ Item { // Bar content region
                 color: "white"
             }
 
-            Glow {
-                anchors.fill: logoIcon
-                source: logoIcon
-                radius: 12
-                samples: 25
-                color: "white"
-                opacity: logoRoot.glowOpacity
-                visible: updatesAvailable
-            }
-
             StyledToolTip {
                 text: Translation.tr("%1 updates available").arg(Updates.count)
                 extraVisibleCondition: updatesAvailable && logoMouseArea.containsMouse
             }
-        }
-
-        SequentialAnimation on glowOpacity {
-            loops: Animation.Infinite
-            running: logoRoot.shouldAnimate
-            NumberAnimation { to: 1.0; duration: 1500; easing.type: Easing.InOutQuad }
-            NumberAnimation { to: 0.1; duration: 1500; easing.type: Easing.InOutQuad }
         }
     }
 
