@@ -165,22 +165,36 @@ Singleton {
     FileView { id: fileStat; path: "/proc/stat" }
     FileView { id: fileNetDev; path: "/proc/net/dev" }
 
-    // GPU usage polling — tries nvidia-smi first, falls back to AMD sysfs
+    // GPU usage polling: reports the busiest GPU. On hybrid laptops the iGPU
+    // (amdgpu gpu_busy_percent) renders the desktop while the NVIDIA dGPU sits
+    // idle, so reading nvidia-smi alone pinned the value at 0. nvidia-smi is
+    // skipped while the dGPU is runtime-suspended so polling never wakes it.
     Timer {
         id: gpuPollTimer
         interval: Config.options?.resources?.updateInterval ?? 3000
         running: true
         repeat: true
-        onTriggered: gpuProc.running = true
+        onTriggered: if (!gpuProc.running) gpuProc.running = true
     }
 
     Process {
         id: gpuProc
         running: true
-        command: ["bash", "-c",
-            "nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits 2>/dev/null | head -1 || " +
-            "cat /sys/class/drm/card0/device/gpu_busy_percent 2>/dev/null || " +
-            "cat /sys/class/drm/card1/device/gpu_busy_percent 2>/dev/null || echo 0"]
+        command: ["bash", "-c", `
+            max=0
+            for d in /sys/class/drm/card[0-9]*/device; do
+              v=$(cat "$d/vendor" 2>/dev/null)
+              if [ "$v" = 0x10de ]; then
+                [ "$(cat "$d/power/runtime_status" 2>/dev/null)" = suspended ] && continue
+                u=$(nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits 2>/dev/null | sort -n | tail -1)
+              else
+                u=$(cat "$d/gpu_busy_percent" 2>/dev/null)
+              fi
+              case "$u" in ''|*[!0-9]*) continue;; esac
+              [ "$u" -gt "$max" ] && max=$u
+            done
+            echo $max
+        `]
         stdout: StdioCollector {
             id: gpuOutput
             onStreamFinished: {
