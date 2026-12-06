@@ -32,6 +32,20 @@ Singleton {
         }
     }
 
+    // Nothing else schedules the fetcher, so run it here: at startup and every 5 min
+    Process {
+        id: fetchProc
+        running: true
+        command: [FileUtils.trimFileProtocol(`${Directories.home}/.local/bin/copilot-usage-fetch.sh`)]
+    }
+
+    Timer {
+        interval: 5 * 60 * 1000
+        running: true
+        repeat: true
+        onTriggered: if (!fetchProc.running) fetchProc.running = true
+    }
+
     Timer {
         id: readTimer
         interval: 100
