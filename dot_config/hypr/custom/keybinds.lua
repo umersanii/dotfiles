@@ -37,8 +37,8 @@ hl.bind("SUPER + ALT + C", qs("quickshell:claudeStatsToggle"), { description = "
 hl.bind("SUPER + ALT + K", qs("quickshell:subtitlesToggle"), { description = "Toggle live subtitles" })
 
 -- ######## Hardware / look ########
-hl.bind("XF86MonBrightnessUp", exec("brightnessctl -d acpi_video0 s 5%+"), { locked = true, repeating = true })
-hl.bind("XF86MonBrightnessDown", exec("brightnessctl -d acpi_video0 s 5%-"), { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessUp", exec("brightnessctl -c backlight s 5%+"), { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessDown", exec("brightnessctl -c backlight s 5%-"), { locked = true, repeating = true })
 hl.bind("SUPER + ALT + F7", exec(scripts .. "legion_rgb.sh white-breathing"), { description = "Keyboard RGB breathing" })
 hl.bind("SUPER + ALT + F8", exec(scripts .. "legion_rgb.sh cycle-effect"), { description = "Keyboard RGB next effect" })
 hl.bind("SUPER + ALT + F9", exec(scripts .. "legion_rgb.sh off"), { description = "Keyboard RGB off" })
