@@ -108,5 +108,50 @@ StyledPopup {
                 }
             }
         }
+
+        Column {
+            anchors.top: parent.top
+            spacing: 8
+
+            StyledPopupHeaderRow {
+                icon: ""
+                iconSource: Quickshell.shellPath("assets/icons/google-gemini-symbolic.svg")
+                label: "Gemini"
+            }
+            Column {
+                spacing: 4
+                StyledPopupValueRow {
+                    icon: "clock_loader_60"
+                    label: Translation.tr("Week used:")
+                    value: root.formatPercent(GeminiUsage.weeklyUsedPercentage)
+                    valueColor: GeminiUsage.weeklyUsedPercentage >= 0.85 ? Appearance.colors.colError : Appearance.colors.colOnSurfaceVariant
+                }
+                StyledPopupValueRow {
+                    icon: "clock_loader_20"
+                    label: Translation.tr("5h used:")
+                    value: root.formatPercent(GeminiUsage.fiveHourUsedPercentage)
+                    valueColor: GeminiUsage.fiveHourUsedPercentage >= 0.85 ? Appearance.colors.colError : Appearance.colors.colOnSurfaceVariant
+                    visible: GeminiUsage.fiveHourUsedPercentage >= 0
+                }
+                StyledPopupValueRow {
+                    icon: "event"
+                    label: Translation.tr("Resets:")
+                    value: GeminiUsage.formatResetAt(GeminiUsage.weeklyResetsAt)
+                }
+                StyledPopupValueRow {
+                    icon: "workspace_premium"
+                    label: Translation.tr("Tier:")
+                    value: GeminiUsage.tier.replace("Antigravity ", "")
+                    visible: GeminiUsage.tier !== ""
+                }
+                StyledPopupValueRow {
+                    icon: "error"
+                    label: Translation.tr("Error:")
+                    value: GeminiUsage.error
+                    valueColor: Appearance.colors.colError
+                    visible: GeminiUsage.error !== ""
+                }
+            }
+        }
     }
 }
