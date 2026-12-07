@@ -49,14 +49,6 @@ Item {
                     warningThreshold: 80
                 }
 
-                Resource {
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.leftMargin: 3
-                    iconName: ""
-                    iconSource: Quickshell.shellPath("assets/icons/copilot-symbolic.svg")
-                    percentage: CopilotUsage.premiumUsedPercentage
-                    warningThreshold: 80
-                }
 
             }
 
