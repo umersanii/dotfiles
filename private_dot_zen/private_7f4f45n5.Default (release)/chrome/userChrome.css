@@ -57,9 +57,9 @@
   --link-color: var(--rice-fg) !important;
 
   /* tabs */
-  --tab-background-color-selected: rgba(255, 255, 255, 0.12) !important;
-  --tab-selected-bgcolor: rgba(255, 255, 255, 0.12) !important;
-  --tab-hover-background-color: rgba(255, 255, 255, 0.06) !important;
+  --tab-background-color-selected: rgba(255, 255, 255, 0.16) !important;
+  --tab-selected-bgcolor: rgba(255, 255, 255, 0.16) !important;
+  --tab-hover-background-color: rgba(255, 255, 255, 0.08) !important;
 
   /* shape: in line with the rice's rounded corners */
   --zen-border-radius: 12px !important;
@@ -86,14 +86,14 @@
   box-shadow: 0 0 0 1px var(--rice-line) !important;
 }
 
-/* Tabs: secondary grey by default, white when selected */
-.tabbrowser-tab .tab-label { color: var(--rice-dim) !important; }
+/* Tabs: readable off-white by default, pure white when selected */
+.tabbrowser-tab .tab-label { color: #d4d4d4 !important; }
 .tabbrowser-tab:is([selected], [visuallyselected], :hover) .tab-label {
   color: var(--rice-fg) !important;
 }
 .tabbrowser-tab[visuallyselected] .tab-background {
   background: var(--tab-background-color-selected) !important;
-  box-shadow: inset 0 0 0 1px var(--rice-line) !important;
+  box-shadow: inset 0 0 0 1px #3a3a3a !important;
 }
 .tabbrowser-tab:not([visuallyselected]):hover .tab-background {
   background: var(--tab-hover-background-color) !important;
@@ -103,12 +103,15 @@
 
 /* Essentials (pinned grid) */
 .tabbrowser-tab[zen-essential] .tab-background {
-  background: var(--rice-surface) !important;
-  border: 1px solid var(--rice-line) !important;
+  background: var(--rice-line) !important;
+  border: 1px solid #3a3a3a !important;
+}
+.tabbrowser-tab[zen-essential]:hover .tab-background {
+  background: #303030 !important;
 }
 .tabbrowser-tab[zen-essential][visuallyselected] .tab-background {
-  background: var(--rice-raised) !important;
-  border-color: var(--rice-dim) !important;
+  background: #3a3a3a !important;
+  border-color: var(--rice-fg) !important;
 }
 
 /* Workspace / space indicator text */
@@ -117,8 +120,8 @@
 
 /* URL bar */
 #urlbar-background {
-  background: var(--rice-surface) !important;
-  border: 1px solid var(--rice-line) !important;
+  background: var(--rice-raised) !important;
+  border: 1px solid #3a3a3a !important;
   box-shadow: none !important;
 }
 #urlbar:is([focused], [open]) > #urlbar-background {
@@ -152,3 +155,42 @@ menuitem[disabled], menu[disabled] { color: #4a4a4a !important; }
 
 /* Selection highlight */
 ::selection { background: var(--rice-fg) !important; color: var(--rice-bg) !important; }
+
+/* ---- Visibility ---- */
+/* Sidebar sits a step above pure black so it reads as a panel */
+#navigator-toolbox,
+#zen-sidebar-top-buttons,
+#zen-sidebar-bottom-buttons { --toolbox-textcolor: var(--rice-fg) !important; }
+
+/* Toolbar / sidebar icons: full white, dim only when disabled */
+toolbarbutton .toolbarbutton-icon,
+#zen-sidebar-bottom-buttons toolbarbutton,
+#zen-sidebar-top-buttons toolbarbutton {
+  fill: var(--rice-fg) !important;
+  color: var(--rice-fg) !important;
+  opacity: 1 !important;
+}
+toolbarbutton[disabled] .toolbarbutton-icon { opacity: 0.35 !important; }
+
+/* URL bar text + placeholder */
+#urlbar-input { color: var(--rice-fg) !important; }
+#urlbar-input::placeholder { color: var(--rice-dim) !important; opacity: 1 !important; }
+
+/* Section labels ("Space", folder names) */
+.zen-current-workspace-indicator-name,
+.zen-workspace-button,
+.zen-current-workspace-indicator { color: #bdbdbd !important; }
+
+/* Separator between pinned and normal tabs */
+.pinned-tabs-container-separator,
+.vertical-pinned-tabs-container-separator {
+  background: #3a3a3a !important;
+  opacity: 1 !important;
+}
+
+/* New Tab button */
+#tabs-newtab-button { color: var(--rice-fg) !important; }
+#tabs-newtab-button:hover { background: rgba(255,255,255,0.1) !important; }
+
+/* Edge between sidebar and web content */
+.browserContainer { box-shadow: 0 0 0 1px #3a3a3a !important; }
