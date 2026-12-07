@@ -1,0 +1,154 @@
+/* Zen — monochrome rice theme
+ * Rules (see ~/.config/CLAUDE.md "Rice Design Rules"):
+ *   UI is black & white; hierarchy by brightness, not hue.
+ *   white = primary · #8a8a8a = secondary · #262626 = tertiary/borders
+ *   only hue allowed: error red #ff5555
+ * Zen sets its workspace gradient inline from JS, so overrides need !important.
+ */
+
+:root {
+  --rice-bg:        #000000;
+  --rice-surface:   #0d0d0d;
+  --rice-raised:    #161616;
+  --rice-line:      #262626;
+  --rice-dim:       #8a8a8a;
+  --rice-fg:        #ffffff;
+  --rice-error:     #ff5555;
+
+  /* Zen core palette — everything derives from these */
+  --zen-primary-color: #ffffff !important;
+  --zen-branding-dark: var(--rice-bg) !important;
+  --zen-colors-primary: var(--rice-raised) !important;
+  --zen-colors-secondary: var(--rice-line) !important;
+  --zen-colors-tertiary: var(--rice-surface) !important;
+  --zen-colors-hover-bg: var(--rice-raised) !important;
+  --zen-colors-primary-foreground: var(--rice-fg) !important;
+  --zen-colors-border: var(--rice-line) !important;
+  --zen-colors-border-contrast: var(--rice-line) !important;
+  --zen-colors-input-bg: var(--rice-surface) !important;
+  --zen-dialog-background: var(--rice-surface) !important;
+  --zen-urlbar-background: var(--rice-surface) !important;
+  --zen-input-border-color: var(--rice-line) !important;
+
+  --zen-toolbar-element-bg: rgba(255, 255, 255, 0.06) !important;
+  --zen-toolbar-element-bg-hover: rgba(255, 255, 255, 0.08) !important;
+  --toolbarbutton-hover-background: rgba(255, 255, 255, 0.08) !important;
+  --toolbarbutton-active-background: rgba(255, 255, 255, 0.14) !important;
+  --toolbox-textcolor: var(--rice-fg) !important;
+  --toolbar-field-focus-background-color: var(--rice-raised) !important;
+
+  /* panels / menus / popups */
+  --arrowpanel-background: var(--rice-surface) !important;
+  --arrowpanel-color: var(--rice-fg) !important;
+  --arrowpanel-border-color: var(--rice-line) !important;
+  --panel-separator-color: var(--rice-line) !important;
+  --menu-background-color: var(--rice-surface) !important;
+  --menu-color: var(--rice-fg) !important;
+  --menu-border-color: var(--rice-line) !important;
+  --menuitem-hover-background-color: var(--rice-raised) !important;
+
+  /* accents → white, never hue */
+  --focus-outline-color: var(--rice-dim) !important;
+  --color-accent-primary: var(--rice-fg) !important;
+  --button-background-color-primary: var(--rice-fg) !important;
+  --button-primary-hover-bgcolor: #d6d6d6 !important;
+  --button-primary-active-bgcolor: var(--rice-dim) !important;
+  --button-text-color-primary: var(--rice-bg) !important;
+  --link-color: var(--rice-fg) !important;
+
+  /* tabs */
+  --tab-background-color-selected: rgba(255, 255, 255, 0.12) !important;
+  --tab-selected-bgcolor: rgba(255, 255, 255, 0.12) !important;
+  --tab-hover-background-color: rgba(255, 255, 255, 0.06) !important;
+
+  /* shape: in line with the rice's rounded corners */
+  --zen-border-radius: 12px !important;
+  --zen-native-inner-radius: 12px !important;
+}
+
+/* Flat black instead of the workspace gradient (all workspaces) */
+.zen-browser-generic-background,
+#zen-browser-background,
+.zen-toolbar-background {
+  --zen-main-browser-background: var(--rice-bg) !important;
+  --zen-main-browser-background-old: var(--rice-bg) !important;
+  --zen-main-browser-background-toolbar: var(--rice-bg) !important;
+  --zen-main-browser-background-toolbar-old: var(--rice-bg) !important;
+}
+.zen-browser-grain { display: none !important; }
+
+/* Web content frame: thin tertiary outline, no coloured glow */
+#tabbrowser-tabbox,
+.browserSidebarContainer {
+  outline-color: var(--rice-line) !important;
+}
+.browserContainer {
+  box-shadow: 0 0 0 1px var(--rice-line) !important;
+}
+
+/* Tabs: secondary grey by default, white when selected */
+.tabbrowser-tab .tab-label { color: var(--rice-dim) !important; }
+.tabbrowser-tab:is([selected], [visuallyselected], :hover) .tab-label {
+  color: var(--rice-fg) !important;
+}
+.tabbrowser-tab[visuallyselected] .tab-background {
+  background: var(--tab-background-color-selected) !important;
+  box-shadow: inset 0 0 0 1px var(--rice-line) !important;
+}
+.tabbrowser-tab:not([visuallyselected]):hover .tab-background {
+  background: var(--tab-hover-background-color) !important;
+}
+/* audio/mute indicator is the one "attention" state → keep it neutral */
+.tab-icon-overlay { fill: var(--rice-fg) !important; }
+
+/* Essentials (pinned grid) */
+.tabbrowser-tab[zen-essential] .tab-background {
+  background: var(--rice-surface) !important;
+  border: 1px solid var(--rice-line) !important;
+}
+.tabbrowser-tab[zen-essential][visuallyselected] .tab-background {
+  background: var(--rice-raised) !important;
+  border-color: var(--rice-dim) !important;
+}
+
+/* Workspace / space indicator text */
+.zen-current-workspace-indicator,
+.zen-workspace-button { color: var(--rice-dim) !important; }
+
+/* URL bar */
+#urlbar-background {
+  background: var(--rice-surface) !important;
+  border: 1px solid var(--rice-line) !important;
+  box-shadow: none !important;
+}
+#urlbar:is([focused], [open]) > #urlbar-background {
+  background: var(--rice-raised) !important;
+  border-color: var(--rice-dim) !important;
+}
+#urlbar[breakout-extend] > #urlbar-background {
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.8) !important;
+}
+.urlbarView-row[selected] > .urlbarView-row-inner,
+.urlbarView-row:hover > .urlbarView-row-inner {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+.urlbarView-url,
+.urlbarView-action,
+.urlbarView-title-separator { color: var(--rice-dim) !important; }
+#identity-icon-box[data-identity-state*="insecure"],
+#identity-box.notSecure #identity-icon { fill: var(--rice-error) !important; }
+
+/* Popups & menus */
+menupopup, panel {
+  --panel-background: var(--rice-surface) !important;
+  --panel-color: var(--rice-fg) !important;
+  --panel-border-color: var(--rice-line) !important;
+}
+menu:hover, menuitem:hover, menu[_moz-menuactive], menuitem[_moz-menuactive] {
+  background-color: var(--rice-raised) !important;
+  color: var(--rice-fg) !important;
+}
+menuitem[disabled], menu[disabled] { color: #4a4a4a !important; }
+
+/* Selection highlight */
+::selection { background: var(--rice-fg) !important; color: var(--rice-bg) !important; }

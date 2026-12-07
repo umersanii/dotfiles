@@ -1,0 +1,20 @@
+/* Zen internal pages — monochrome rice (web pages are left untouched) */
+@-moz-document url-prefix("about:"), url-prefix("chrome:") {
+  :root {
+    --in-content-page-background: #000000 !important;
+    --in-content-box-background: #0d0d0d !important;
+    --in-content-border-color: #262626 !important;
+    --in-content-page-color: #ffffff !important;
+    --in-content-deemphasized-text: #8a8a8a !important;
+    --in-content-accent-color: #ffffff !important;
+    --in-content-primary-button-background: #ffffff !important;
+    --in-content-primary-button-background-hover: #d6d6d6 !important;
+    --in-content-primary-button-text-color: #000000 !important;
+    --color-accent-primary: #ffffff !important;
+    --link-color: #ffffff !important;
+    --newtab-background-color: #000000 !important;
+    --newtab-background-color-secondary: #0d0d0d !important;
+    --newtab-text-primary-color: #ffffff !important;
+    --newtab-element-hover-color: #161616 !important;
+  }
+}
