@@ -58,14 +58,6 @@ Item {
                     warningThreshold: 80
                 }
 
-                Resource {
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.leftMargin: 3
-                    iconName: ""
-                    iconSource: Quickshell.shellPath("assets/icons/google-gemini-symbolic.svg")
-                    percentage: GeminiUsage.weeklyUsedPercentage
-                    warningThreshold: 80
-                }
             }
 
             ClaudeUsagePopup {
