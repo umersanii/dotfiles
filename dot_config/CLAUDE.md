@@ -29,7 +29,7 @@ chezmoi edit ~/.config/<path/to/file>
 - Install packages with `sudo pacman -Syu --needed <pkgs>`, never `pacman -S` alone: a stale package list makes pacman request files mirrors already removed (404s).
 - After a Qt update, rebuild the pinned quickshell (`illogical-impulse-quickshell-git`, commit 4f508be) or it may crash: `cd ~/.cache/dots-hyprland/sdata/dist-arch/illogical-impulse-quickshell-git; makepkg -sif --noconfirm`. `quickshell-check.hook` prints the Qt mismatch warning.
 - After editing `~/.local/bin/pi-image-backup`, rerun `sudo install -m755 ~/.local/bin/pi-image-backup /usr/local/bin/`: the weekly timer runs the root-owned copy.
-- Anything needing sudo: the agent can't enter a password, so ask the user to run it.
+- Anything needing sudo or another interactive password/2FA prompt (e.g. `protonvpn signin`): the agent can't enter a password, so ask the user to run it with `!`.
 
 ## Architecture
 
@@ -84,3 +84,6 @@ Lutris keeps each game's config in memory and writes it back over the YAML in `~
 
 ### Lutris game seems stuck downloading Proton before launch
 With Wine version set to `GE-Proton` (latest), umu checks GitHub on each launch and downloads any newer GE-Proton (~500 MB) first. Pin a specific installed version in Lutris → Configure → Runner options → Wine version.
+
+### Proton VPN `connect` fails with `401 Invalid access token`
+The CLI login session expired. Fix: `protonvpn signout`, then `protonvpn signin <proton_username>` (password and 2FA are interactive, so the user runs it). `protonvpn connect` picks the fastest server; `--country XX` chooses one.
