@@ -31,7 +31,7 @@ hl.config({
         off_window_axis_events = 0,
         touchpad = { tap_to_click = true },
     },
-    misc = { vrr = 2 },  -- VRR for fullscreen only (games/video); desktop stays fixed 165Hz
+    misc = { vrr = 3 },  -- VRR only for fullscreen game/video content-type (vrr=2 toggled VRR on every Super+F -> black flash)
     cursor = {
         no_hardware_cursors = true,
         zoom_disable_aa = false,
