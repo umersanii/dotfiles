@@ -24,7 +24,12 @@ void main() {
     vec2 local = fract(g);
     vec4 c = texture(cells, (cell + 0.5) / grid);
     float idx = floor(c.r * 255.0 + 0.5);
-    float ink = texture(atlas, vec2((idx + local.x) / GLYPHS, local.y)).r;
+    // Mip level from the continuous coordinate g, not the atlas UV: the UV
+    // jumps between glyphs at every cell edge, which made the GPU pick the
+    // smallest mip there and draw grey grid lines (worst on low-DPI screens).
+    vec2 gx = dFdx(g) / vec2(GLYPHS, 1.0);
+    vec2 gy = dFdy(g) / vec2(GLYPHS, 1.0);
+    float ink = textureGrad(atlas, vec2((idx + local.x) / GLYPHS, local.y), gx, gy).r;
     float tone = mix(0.35, 1.0, c.g) * brightness;
     fragColor = vec4(vec3(tone * ink), 1.0) * qt_Opacity;
 }
