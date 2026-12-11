@@ -38,3 +38,12 @@ local cs = { namespace = "quickshell:claude-stats" }
 hl.layer_rule({ match = cs, animation = "popin 95%" })
 hl.layer_rule({ match = cs, blur = false })
 hl.layer_rule({ match = cs, ignore_alpha = 0 })
+
+-- Android emulator: float, or tiling stretches the window and leaves the phone in a corner
+hl.window_rule({ match = { class = "^(Emulator)$" }, float = true })
+
+-- beetle-emu's scrcpy view of the emulator: full monitor height, Pixel 6 (9:20) width
+local beetle = { title = "^(beetle)$" }
+hl.window_rule({ match = beetle, float = true })
+hl.window_rule({ match = beetle, size = { "(monitor_h*0.43)", "(monitor_h*0.96)" } })
+hl.window_rule({ match = beetle, center = true })
