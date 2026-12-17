@@ -154,6 +154,16 @@ Scope {
                 }
             }
 
+            // The primary panel can land on a different monitor each time it opens,
+            // which recreates this surface after overviewOpen has already changed.
+            // The handler above never fires for it then, so register on creation too.
+            Component.onCompleted: {
+                if (GlobalStates.overviewOpen) {
+                    GlobalFocusGrab.addDismissable(secondaryPanelWindow);
+                }
+            }
+            Component.onDestruction: GlobalFocusGrab.removeDismissable(secondaryPanelWindow)
+
             implicitWidth: secondaryOverviewLoader.implicitWidth
             implicitHeight: secondaryOverviewLoader.implicitHeight
 
