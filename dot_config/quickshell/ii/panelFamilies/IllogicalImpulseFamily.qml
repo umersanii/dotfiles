@@ -24,6 +24,7 @@ import qs.modules.ii.verticalBar
 import qs.modules.ii.wallpaperSelector
 import qs.modules.ii.workTodo
 import qs.modules.ii.claudeStats
+import qs.modules.ii.statusLine
 import qs.modules.ii.subtitles
 
 Scope {
@@ -49,5 +50,6 @@ Scope {
     PanelLoader { component: WallpaperSelector {} }
     PanelLoader { component: WorkTodoWindow {} }
     PanelLoader { component: ClaudeStatsWindow {} }
+    PanelLoader { component: StatusLine {} }
     PanelLoader { component: SubtitlesOverlay {} }
 }
