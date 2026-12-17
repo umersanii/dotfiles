@@ -14,6 +14,8 @@ import Quickshell.Hyprland
 
 /**
  * Stand-in for the bar on monitors that don't have one.
+ * Open it without the mouse: qs -c ii ipc call statusLine toggle
+ *
  * Rest:    a 3px line in the gap above the windows, one segment per workspace. Takes no space.
  * Message: grows briefly when something happens (workspace switch, new track, timer, battery).
  * Open:    the segments grow into workspace buttons, with time, brightness and media below.
