@@ -15,7 +15,16 @@ WindowDialog {
     id: root
     property var screen: root.QsWindow.window?.screen
     property var brightnessMonitor: Brightness.getMonitorForScreen(screen)
-    backgroundHeight: 600
+    // External monitors without DDC fall back to the laptop backlight, so a slider for them would be misleading
+    property var otherBrightnessMonitors: Brightness.monitors.filter(m => m !== root.brightnessMonitor && (m.isDdc || root.isInternal(m)))
+    backgroundHeight: 600 + otherBrightnessMonitors.length * 60
+
+    function isInternal(monitor): bool {
+        return monitor?.screen?.name.startsWith("eDP") ?? false;
+    }
+    function monitorLabel(monitor): string {
+        return isInternal(monitor) ? Translation.tr("Laptop screen") : (monitor?.screen?.model || monitor?.screen?.name || "");
+    }
 
     WindowDialogTitle {
         text: Translation.tr("Eye protection")
@@ -137,9 +146,25 @@ WindowDialog {
                 leftMargin: 4
                 rightMargin: 4
             }
-            // text: Translation.tr("Brightness")
-            value: root.brightnessMonitor.brightness
+            text: root.otherBrightnessMonitors.length > 0 ? root.monitorLabel(root.brightnessMonitor) : ""
+            value: root.brightnessMonitor?.brightness ?? 0
             onMoved: root.brightnessMonitor.setBrightness(value)
+        }
+
+        Repeater {
+            model: root.otherBrightnessMonitors
+            delegate: WindowDialogSlider {
+                required property var modelData
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    leftMargin: 4
+                    rightMargin: 4
+                }
+                text: root.monitorLabel(modelData)
+                value: modelData.brightness
+                onMoved: modelData.setBrightness(value)
+            }
         }
     }
     
