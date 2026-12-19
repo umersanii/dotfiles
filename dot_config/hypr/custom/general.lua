@@ -28,6 +28,7 @@ hl.config({
         inactive_opacity = 1.0,
     },
     input = {
+        kb_options = "numpad:mac",  -- numpad always types digits, even if NumLock gets pressed
         off_window_axis_events = 0,
         touchpad = { tap_to_click = true },
     },
