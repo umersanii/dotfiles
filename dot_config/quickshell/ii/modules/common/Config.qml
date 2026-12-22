@@ -123,6 +123,7 @@ Singleton {
                     property real contentTransparency: 0.57
                 }
                 property JsonObject wallpaperTheming: JsonObject {
+                    property bool accentFromWallpaper: true // see scripts/colors/wallpaper-accent.sh
                     property bool enableAppsAndShell: true
                     property bool enableQtApps: true
                     property bool enableTerminal: true
@@ -219,6 +220,10 @@ Singleton {
                 property string wallpaperPath: ""
                 property string thumbnailPath: ""
                 property bool hideWhenFullscreen: true
+                property JsonObject animation: JsonObject { // pre-baked animated wallpapers
+                    property real speed: 1 // overall pace, 1 = normal
+                    property bool weather: true // real wind, rain, snow and clouds
+                }
                 property JsonObject ascii: JsonObject { // live ASCII rendering of the wallpaper
                     property bool enable: true
                     property real cellWidth: 8

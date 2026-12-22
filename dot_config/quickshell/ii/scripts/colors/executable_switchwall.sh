@@ -178,6 +178,10 @@ switch() {
     if [[ "$color_flag" == "1" ]]; then
         matugen_args=(color hex "$color")
         generate_colors_material_args=(--color "$color")
+        # A fixed accent colour must not stop the wallpaper itself from changing
+        if [[ -f "$imgpath" ]] && ! is_video "$imgpath"; then
+            set_wallpaper_path "$imgpath"
+        fi
     else
         if [[ -z "$imgpath" ]]; then
             echo 'Aborted'
@@ -296,6 +300,7 @@ switch() {
     fi
 
     matugen "${matugen_args[@]}"
+    "$SCRIPT_DIR/wallpaper-accent.sh" "$imgpath"
     source "$(eval echo $ILLOGICAL_IMPULSE_VIRTUAL_ENV)/bin/activate"
     python3 "$SCRIPT_DIR/generate_colors_material.py" "${generate_colors_material_args[@]}" \
         > "$STATE_DIR"/user/generated/material_colors.scss

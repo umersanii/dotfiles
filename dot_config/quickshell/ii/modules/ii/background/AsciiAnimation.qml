@@ -2,13 +2,24 @@ import QtQuick
 
 // Plays a pre-baked ASCII animation. A wallpaper `dir/name.png` is animated when
 // `dir/.name.anim/` exists, holding meta.json, glyph/color/glow sheets and an atlas.
+// Motion and weather come from the WallpaperWind service (bound in Background.qml).
 Item {
     id: root
 
     required property string directory
     required property var meta
     readonly property bool ready: [glyphImage, colorImage, glowImage, atlasImage].every(i => i.status === Image.Ready)
-    property int frame: 0
+    property real phase: 0    // position in frames, fractional
+    property real fallTime: 0
+    property real rain: 0
+    property real snow: 0
+    property real cloud: 0
+    property real slant: 0
+
+    // Weather fades in and out instead of switching
+    Behavior on rain { NumberAnimation { duration: 4000 } }
+    Behavior on snow { NumberAnimation { duration: 4000 } }
+    Behavior on cloud { NumberAnimation { duration: 4000 } }
 
     component Sheet: Image {
         required property string name
@@ -29,18 +40,16 @@ Item {
         property var colorSheet: colorImage
         property var glowSheet: glowImage
         property var atlas: atlasImage
-        property real frame: root.frame
+        property real phase: root.phase % root.meta.frames
+        property real frames: root.meta.frames
+        property real fallTime: root.fallTime
+        property real rain: root.rain
+        property real snow: root.snow
+        property real cloud: root.cloud
+        property real slant: root.slant
         property real glyphs: root.meta.glyphs
         property vector2d grid: Qt.vector2d(root.meta.cols, root.meta.rows)
         property vector2d tiles: Qt.vector2d(root.meta.tilesX, root.meta.tilesY)
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-anim.frag.qsb")
-    }
-
-    // Wall-clock based, so all monitors show the same frame
-    Timer {
-        interval: Math.round(1000 / root.meta.fps)
-        repeat: true
-        running: root.visible && root.ready
-        onTriggered: root.frame = Math.floor(Date.now() / 1000 * root.meta.fps) % root.meta.frames
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-animation.frag.qsb")
     }
 }

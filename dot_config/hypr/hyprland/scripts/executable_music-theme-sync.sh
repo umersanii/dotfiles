@@ -105,7 +105,10 @@ restore_wall() {
 restore_base() {
     # Border reset runs even without a snapshot: a previous instance may have
     # tinted the border, then died without restoring it
-    hyprctl dispatch 'function() hl.config({ general = { col = { active_border = "rgba(FFFFFFFF)" } } }) end' >/dev/null 2>&1
+    local base accent
+    base="$BASE_FILE"; [ -f "$base" ] || base="$COLORS"
+    accent=$(jq -r '.primary // "#ffffff"' "$base" | tr -cd '0-9a-fA-F')
+    hyprctl dispatch "function() hl.config({ general = { col = { active_border = \"rgba(${accent}FF)\" } } }) end" >/dev/null 2>&1
     restore_wall
     [ -f "$BASE_FILE" ] || return
     cp "$BASE_FILE" "$COLORS"

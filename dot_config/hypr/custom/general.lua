@@ -52,8 +52,15 @@ hl.device({
 })
 
 -- ######## Black & white colour override ########
+-- Active border follows the shell accent (scripts/colors/wallpaper-accent.sh), white if unavailable
+local accent = "FFFFFF"
+local colors = io.open(os.getenv("HOME") .. "/.local/state/quickshell/user/generated/colors.json")
+if colors then
+    accent = colors:read("*a"):match('"primary":%s*"#(%x%x%x%x%x%x)"') or accent
+    colors:close()
+end
 hl.config({
-    general = { col = { active_border = "rgba(FFFFFFFF)", inactive_border = "rgba(33333355)" } },
+    general = { col = { active_border = "rgba(" .. accent .. "FF)", inactive_border = "rgba(33333355)" } },
     misc = { background_color = "rgba(000000FF)" },
 })
 hl.window_rule({ match = { pin = 1 }, border_color = "rgba(FFFFFFAA) rgba(FFFFFF77)" })

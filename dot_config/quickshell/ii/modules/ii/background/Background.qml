@@ -43,18 +43,19 @@ Variants {
         property string wallpaperPath: wallpaperIsVideo ? Config.options.background.thumbnailPath : Config.options.background.wallpaperPath
         // `dir/name.png` is animated when `dir/.name.anim/meta.json` exists (see AsciiAnimation.qml)
         readonly property string animationDir: wallpaperPath.replace(/([^\/]+)\.[^.\/]+$/, ".$1.anim")
-        readonly property var animationMeta: {
-            try {
-                return JSON.parse(animationMetaFile.text());
-            } catch (e) {
-                return null;
-            }
-        }
+        property var animationMeta: null
         FileView {
-            id: animationMetaFile
             path: bgRoot.wallpaperPath ? bgRoot.animationDir + "/meta.json" : ""
-            blockLoading: true
             printErrors: false
+            onPathChanged: bgRoot.animationMeta = null
+            onLoadFailed: bgRoot.animationMeta = null
+            onLoaded: {
+                try {
+                    bgRoot.animationMeta = JSON.parse(text());
+                } catch (e) {
+                    bgRoot.animationMeta = null;
+                }
+            }
         }
         property bool wallpaperSafetyTriggered: {
             const enabled = Config.options.workSafety.enable.wallpaper;
@@ -215,6 +216,16 @@ Variants {
                 sourceComponent: AsciiAnimation {
                     directory: bgRoot.animationDir
                     meta: bgRoot.animationMeta
+                    phase: WallpaperWind.phase
+                    fallTime: WallpaperWind.fallTime
+                    rain: WallpaperWind.rain
+                    snow: WallpaperWind.snow
+                    cloud: WallpaperWind.cloud
+                    slant: WallpaperWind.slant
+
+                    readonly property bool playing: ready && bgRoot.visible
+                    onPlayingChanged: WallpaperWind.players += playing ? 1 : -1
+                    Component.onDestruction: if (playing) WallpaperWind.players -= 1
                 }
             }
 
