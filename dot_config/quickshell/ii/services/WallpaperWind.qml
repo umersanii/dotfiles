@@ -2,7 +2,9 @@ pragma Singleton
 pragma ComponentBehavior: Bound
 
 import qs.modules.common
+import qs.services
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import QtQuick
 
@@ -18,6 +20,11 @@ Singleton {
     property real gust: 0.6       // current multiplier, eases towards gustTarget
     property real gustTarget: 0.6
     property real easing: 0.5     // how quickly the wind changes, per second
+
+    // Windows on every visible workspace: draw half as often to save power. The scene keeps its pace.
+    readonly property bool covered: Hyprland.monitors.values.length > 0 && Hyprland.monitors.values.every(m =>
+        HyprlandData.windowList.some(w => w.workspace.id === m.activeWorkspace?.id))
+    readonly property int frameTime: covered ? 100 : 50
 
     readonly property var cfg: Config.options.background.animation
     readonly property bool useWeather: cfg.weather
@@ -211,7 +218,7 @@ Singleton {
         }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players });
+                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
         }
     }
 
@@ -234,7 +241,7 @@ Singleton {
     }
     Timer {
         property real last: 0
-        interval: 50
+        interval: root.frameTime
         repeat: true
         running: root.players > 0
         onRunningChanged: last = 0
