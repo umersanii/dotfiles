@@ -21,23 +21,72 @@ Singleton {
 
     readonly property var cfg: Config.options.background.animation
     readonly property bool useWeather: cfg.weather
-    readonly property int code: useWeather ? (parseInt(Weather.data.wCode) || 0) : 0
-    readonly property real windKmh: {
-        if (!useWeather) return 8;
-        const speed = parseFloat(Weather.data.wind) || 0;
-        return Config.options.bar.weather.useUSCS ? speed * 1.609 : speed;
-    }
+    // Weather in metric units. A preview replaces the real thing for a while.
+    readonly property var calm: ({ code: 0, wind: 8, gusts: 14, cloudCover: 0, temp: 15, snowDepth: 0 })
+    readonly property var samples: ({
+        clear: { code: 0, wind: 6, gusts: 10, cloudCover: 0, temp: 20, snowDepth: 0 },
+        cloudy: { code: 2, wind: 12, gusts: 20, cloudCover: 50, temp: 18, snowDepth: 0 },
+        overcast: { code: 3, wind: 14, gusts: 24, cloudCover: 100, temp: 14, snowDepth: 0 },
+        fog: { code: 45, wind: 3, gusts: 5, cloudCover: 60, temp: 8, snowDepth: 0 },
+        drizzle: { code: 51, wind: 8, gusts: 14, cloudCover: 90, temp: 14, snowDepth: 0 },
+        rain: { code: 63, wind: 18, gusts: 32, cloudCover: 100, temp: 15, snowDepth: 0 },
+        storm: { code: 95, wind: 38, gusts: 75, cloudCover: 100, temp: 22, snowDepth: 0 },
+        hail: { code: 99, wind: 34, gusts: 70, cloudCover: 100, temp: 16, snowDepth: 0 },
+        snow: { code: 73, wind: 8, gusts: 15, cloudCover: 100, temp: -2, snowDepth: 0.08 },
+        frost: { code: 0, wind: 4, gusts: 6, cloudCover: 0, temp: -4, snowDepth: 0 },
+        heat: { code: 0, wind: 7, gusts: 14, cloudCover: 0, temp: 43, snowDepth: 0 },
+        wind: { code: 1, wind: 50, gusts: 85, cloudCover: 30, temp: 18, snowDepth: 0 }
+    })
+    property string previewName: ""
+    readonly property var wx: samples[previewName] ?? (useWeather ? Weather.data.scene : null) ?? calm
+    readonly property int code: wx.code
+    readonly property real windKmh: wx.wind
     // 1 = the speed of the original clip. Calm 0.2, breeze (20 km/h) 0.5, gale 1.1
     readonly property real base: Math.min(1.1, 0.2 + windKmh * 0.015) * cfg.speed
     readonly property real slant: Math.min(0.8, windKmh * 0.02) // cells sideways per row
 
     // WMO weather codes (Open-Meteo)
-    readonly property real cloud: code === 1 ? 0.15 : code === 2 ? 0.35 : code === 3 ? 0.7 : code >= 45 ? 0.85 : 0
     readonly property real rain: ({
-        51: 0.2, 53: 0.3, 55: 0.4, 56: 0.25, 57: 0.4, 61: 0.35, 63: 0.6, 65: 1, 66: 0.4, 67: 0.8,
-        80: 0.4, 81: 0.65, 82: 1, 95: 0.8, 96: 0.9, 99: 1
+        51: 0.2, 53: 0.3, 55: 0.4, 56: 0.25, 57: 0.4, 61: 0.45, 63: 0.6, 65: 1, 66: 0.45, 67: 0.8,
+        80: 0.45, 81: 0.65, 82: 1, 95: 0.8, 96: 0.8, 99: 1
     })[code] ?? 0
     readonly property real snow: ({ 71: 0.35, 73: 0.6, 75: 1, 77: 0.4, 85: 0.5, 86: 1 })[code] ?? 0
+    readonly property real hail: ({ 96: 0.5, 99: 1 })[code] ?? 0
+    readonly property real fog: ({ 45: 0.85, 48: 0.95 })[code] ?? 0
+    readonly property bool storm: code >= 95
+    readonly property real cloud: {
+        if (rain > 0 || snow > 0) return 0.85;
+        if (fog > 0) return 0; // the fog itself hides the sky
+        if (wx.cloudCover >= 0) return wx.cloudCover < 8 ? 0 : 0.1 + 0.65 * wx.cloudCover / 100;
+        return code === 1 ? 0.15 : code === 2 ? 0.35 : code === 3 ? 0.75 : 0;
+    }
+    // Lying snow by measured depth (10 cm = full), a light cover while it snows, frost at or below 0 °C
+    readonly property real snowCover: Math.min(1, Math.max(wx.snowDepth * 10, snow > 0 ? 0.35 + 0.4 * snow : 0, code === 48 || wx.temp <= 0 ? 0.3 : 0))
+    readonly property real heat: Math.max(0, Math.min(1, (wx.temp - 34) / 8))
+
+    // Lightning: one soft pulse per strike, no strobing
+    property real flash: 0
+    property real boltSeed: 0
+    Timer {
+        interval: 5000
+        repeat: true
+        running: root.players > 0 && root.storm
+        onTriggered: {
+            root.boltSeed = Math.floor(Math.random() * 900) + 1;
+            flashAnim.restart();
+            interval = 5000 + Math.random() * 16000;
+        }
+    }
+    SequentialAnimation {
+        id: flashAnim
+        NumberAnimation { target: root; property: "flash"; to: 1; duration: 90; easing.type: Easing.OutQuad }
+        NumberAnimation { target: root; property: "flash"; to: 0; duration: 1100; easing.type: Easing.OutCubic }
+    }
+
+    Timer {
+        id: weatherPreviewTimer
+        onTriggered: root.previewName = ""
+    }
 
     // --- Sun and moon ---
     property real drift: 0        // how far the clouds have travelled, in cells
@@ -90,9 +139,17 @@ Singleton {
             root.previewLength = Math.max(5, seconds);
             root.previewDays = 0;
         }
+        // Shows one kind of weather for `seconds`, then returns to the real weather
+        function previewWeather(name: string, seconds: int): string {
+            if (!root.samples[name]) return "Choose one of: " + Object.keys(root.samples).join(", ");
+            root.previewName = name;
+            weatherPreviewTimer.interval = Math.max(5, seconds) * 1000;
+            weatherPreviewTimer.restart();
+            return "Showing " + name;
+        }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, windKmh: root.windKmh, gust: root.gust, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players });
+                moonPhase: root.moonPhase, weather: root.wx, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players });
         }
     }
 
@@ -101,7 +158,7 @@ Singleton {
         // Mostly lulls and light air, sometimes a real gust
         gustTarget = r < 0.35 ? 0.25 + Math.random() * 0.25
                    : r < 0.8 ? 0.6 + Math.random() * 0.5
-                   : 1.4 + Math.random() * 0.8;
+                   : 1.4 + Math.random() * Math.max(0.4, Math.min(1.4, (wx.gusts / Math.max(4, windKmh) - 1) * 0.8));
         easing = gustTarget > gust ? 0.9 : 0.4; // gusts arrive faster than they fade
         gustTimer.interval = (gustTarget > 1.3 ? 1500 + Math.random() * 2500 : 3000 + Math.random() * 7000);
     }

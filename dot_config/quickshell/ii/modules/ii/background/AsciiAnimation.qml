@@ -16,6 +16,12 @@ Item {
     property real cloud: 0
     property real slant: 0
     property real drift: 0
+    property real fog: 0
+    property real hail: 0
+    property real snowCover: 0
+    property real heat: 0
+    property real flash: 0
+    property real boltSeed: 0
     // Sun and moon: altitude -1..1 (0 = horizon), position as a fraction of the picture
     property real sunAlt: -1
     property point sun: Qt.point(0.5, 2)
@@ -26,6 +32,10 @@ Item {
     // Weather fades in and out instead of switching
     Behavior on rain { NumberAnimation { duration: 4000 } }
     Behavior on snow { NumberAnimation { duration: 4000 } }
+    Behavior on fog { NumberAnimation { duration: 4000 } }
+    Behavior on hail { NumberAnimation { duration: 4000 } }
+    Behavior on heat { NumberAnimation { duration: 4000 } }
+    Behavior on snowCover { NumberAnimation { duration: 12000 } }
     Behavior on cloud { NumberAnimation { duration: 4000 } }
 
     component Sheet: Image {
@@ -55,6 +65,12 @@ Item {
         property real cloud: root.cloud
         property real slant: root.slant
         property real drift: root.drift
+        property real fog: root.fog
+        property real hail: root.hail
+        property real snowCover: root.snowCover
+        property real heat: root.heat
+        property real flash: root.flash
+        property real boltSeed: root.boltSeed
         property real sunAlt: root.sunAlt
         property point sun: root.sun
         property real moonAlt: root.moonAlt
@@ -63,6 +79,6 @@ Item {
         property real glyphs: root.meta.glyphs
         property vector2d grid: Qt.vector2d(root.meta.cols, root.meta.rows)
         property vector2d tiles: Qt.vector2d(root.meta.tilesX, root.meta.tilesY)
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-scene.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-landscape.frag.qsb")
     }
 }

@@ -121,6 +121,15 @@ Singleton {
                     temp.tempFeelsLike = Math.round(current.temperature) + "°C";
                     temp.wind = Math.round(current.windspeed) + " km/h";
                 }
+                // Raw metric values for the animated wallpaper
+                temp.scene = {
+                    code: current.weather_code ?? 0,
+                    wind: current.windspeed ?? 0,
+                    gusts: current.wind_gusts_10m ?? 0,
+                    cloudCover: current.cloud_cover ?? -1,
+                    temp: current.temperature ?? 15,
+                    snowDepth: current.snow_depth ?? 0
+                };
                 temp.uv = "--";
                 temp.precip = "--";
                 temp.visib = "--";
@@ -175,7 +184,7 @@ Singleton {
         }
         
         // Use Open-Meteo API (fast, no rate limits, no auth required)
-        let command = `curl -s --max-time 3 "https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature,weather_code,windspeed,is_day&hourly=relative_humidity_2m&daily=sunrise,sunset&temperature_unit=celsius&timezone=auto" | jq .`;
+        let command = `curl -s --max-time 3 "https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature,weather_code,windspeed,is_day,cloud_cover,wind_gusts_10m,snow_depth&hourly=relative_humidity_2m&daily=sunrise,sunset&temperature_unit=celsius&timezone=auto" | jq .`;
         
         fetcher.command[2] = command;
         fetcher.running = true;

@@ -223,6 +223,12 @@ Variants {
                     cloud: WallpaperWind.cloud
                     slant: WallpaperWind.slant
                     drift: WallpaperWind.drift
+                    fog: WallpaperWind.fog
+                    hail: WallpaperWind.hail
+                    snowCover: WallpaperWind.snowCover
+                    heat: WallpaperWind.heat
+                    flash: WallpaperWind.flash
+                    boltSeed: WallpaperWind.boltSeed
                     sunAlt: WallpaperWind.sun.alt
                     sun: Qt.point(WallpaperWind.sun.x, WallpaperWind.sun.y)
                     moonAlt: WallpaperWind.moon.alt
