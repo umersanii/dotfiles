@@ -41,6 +41,21 @@ Variants {
         // Wallpaper
         property bool wallpaperIsVideo: Config.options.background.wallpaperPath.endsWith(".mp4") || Config.options.background.wallpaperPath.endsWith(".webm") || Config.options.background.wallpaperPath.endsWith(".mkv") || Config.options.background.wallpaperPath.endsWith(".avi") || Config.options.background.wallpaperPath.endsWith(".mov")
         property string wallpaperPath: wallpaperIsVideo ? Config.options.background.thumbnailPath : Config.options.background.wallpaperPath
+        // `dir/name.png` is animated when `dir/.name.anim/meta.json` exists (see AsciiAnimation.qml)
+        readonly property string animationDir: wallpaperPath.replace(/([^\/]+)\.[^.\/]+$/, ".$1.anim")
+        readonly property var animationMeta: {
+            try {
+                return JSON.parse(animationMetaFile.text());
+            } catch (e) {
+                return null;
+            }
+        }
+        FileView {
+            id: animationMetaFile
+            path: bgRoot.wallpaperPath ? bgRoot.animationDir + "/meta.json" : ""
+            blockLoading: true
+            printErrors: false
+        }
         property bool wallpaperSafetyTriggered: {
             const enabled = Config.options.workSafety.enable.wallpaper;
             const sensitiveWallpaper = (CF.StringUtils.stringListContainsSubstring(wallpaperPath.toLowerCase(), Config.options.workSafety.triggerCondition.fileKeywords));
@@ -130,7 +145,7 @@ Variants {
             // Wallpaper
             StyledImage {
                 id: wallpaper
-                visible: opacity > 0 && !blurLoader.active && !asciiLoader.active
+                visible: opacity > 0 && !blurLoader.active && !asciiLoader.active && !(animationLoader.item?.ready ?? false)
                 opacity: (status === Image.Ready && !bgRoot.wallpaperIsVideo) ? 1 : 0
                 cache: false
                 smooth: false
@@ -185,10 +200,21 @@ Variants {
             // Live ASCII art version of the wallpaper; follows the wallpaper's parallax
             Loader {
                 id: asciiLoader
-                active: Config.options.background.ascii.enable && !bgRoot.wallpaperIsVideo && !bgRoot.wallpaperSafetyTriggered && !blurLoader.active
+                active: Config.options.background.ascii.enable && !bgRoot.animationMeta && !bgRoot.wallpaperIsVideo && !bgRoot.wallpaperSafetyTriggered && !blurLoader.active
                 anchors.fill: wallpaper
                 sourceComponent: AsciiWallpaper {
                     imageSource: bgRoot.wallpaperPath
+                }
+            }
+
+            // Pre-baked ASCII animation shipped next to the wallpaper
+            Loader {
+                id: animationLoader
+                active: bgRoot.animationMeta !== null && !bgRoot.wallpaperSafetyTriggered && !blurLoader.active
+                anchors.fill: wallpaper
+                sourceComponent: AsciiAnimation {
+                    directory: bgRoot.animationDir
+                    meta: bgRoot.animationMeta
                 }
             }
 
