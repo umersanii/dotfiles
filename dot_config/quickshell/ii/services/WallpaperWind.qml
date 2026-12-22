@@ -88,6 +88,43 @@ Singleton {
         onTriggered: root.previewName = ""
     }
 
+    // --- Leaf colour ---
+    readonly property var trees: ({
+        gold: { amount: 0, color: "#ffd159", shade: "#b5702a" }, // the clip's own colours
+        spring: { amount: 1, color: "#c4ff6b", shade: "#6fb03c" },
+        summer: { amount: 1, color: "#74d650", shade: "#357d35" },
+        lateSummer: { amount: 1, color: "#b8d44c", shade: "#728a30" },
+        winter: { amount: 1, color: "#dcb98c", shade: "#8f6c50" },
+        pink: { amount: 1, color: "#ffa3c4", shade: "#b8527c" },
+        red: { amount: 1, color: "#ff6a3d", shade: "#a82a1e" },
+        silver: { amount: 1, color: "#dfe6f0", shade: "#7d8797" }
+    })
+    // Day of the year on which each colour is at its peak; blended in between (northern hemisphere)
+    readonly property var seasons: [[20, "winter"], [45, "winter"], [85, "spring"], [165, "summer"], [225, "summer"],
+        [265, "lateSummer"], [300, "gold"], [358, "gold"]]
+    property string previewTreeName: ""
+    readonly property int dayOfYear: Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 0)) / 86400000)
+    readonly property var leaves: {
+        const fixed = trees[previewTreeName] ?? trees[cfg.tree];
+        if (fixed) return fixed;
+        let i = seasons.length - 1; // from the last entry round to the first of next year
+        for (let k = 0; k < seasons.length - 1; k++)
+            if (dayOfYear >= seasons[k][0] && dayOfYear < seasons[k + 1][0]) i = k;
+        const from = seasons[i], to = seasons[(i + 1) % seasons.length];
+        const span = (to[0] - from[0] + 365) % 365;
+        const f = Math.min(1, ((dayOfYear - from[0] + 365) % 365) / span);
+        const a = trees[from[1]], b = trees[to[1]];
+        const blend = (x, y) => {
+            const p = Qt.color(x), q = Qt.color(y);
+            return Qt.rgba(p.r + (q.r - p.r) * f, p.g + (q.g - p.g) * f, p.b + (q.b - p.b) * f, 1);
+        };
+        return { amount: a.amount + (b.amount - a.amount) * f, color: blend(a.color, b.color), shade: blend(a.shade, b.shade) };
+    }
+    Timer {
+        id: treePreviewTimer
+        onTriggered: root.previewTreeName = ""
+    }
+
     // --- Sun and moon ---
     property real drift: 0        // how far the clouds have travelled, in cells
     property real previewDays: -1 // >= 0 while a sped-up day is playing
@@ -147,9 +184,17 @@ Singleton {
             weatherPreviewTimer.restart();
             return "Showing " + name;
         }
+        // Shows one leaf colour for `seconds`, then returns to the configured one
+        function previewTree(name: string, seconds: int): string {
+            if (!root.trees[name]) return "Choose one of: " + Object.keys(root.trees).join(", ");
+            root.previewTreeName = name;
+            treePreviewTimer.interval = Math.max(5, seconds) * 1000;
+            treePreviewTimer.restart();
+            return "Showing " + name;
+        }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, weather: root.wx, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players });
+                moonPhase: root.moonPhase, weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players });
         }
     }
 

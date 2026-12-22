@@ -224,6 +224,9 @@ Variants {
                     slant: WallpaperWind.slant
                     drift: WallpaperWind.drift
                     fog: WallpaperWind.fog
+                    leafAmount: WallpaperWind.leaves.amount
+                    leafColor: WallpaperWind.leaves.color
+                    leafShade: WallpaperWind.leaves.shade
                     hail: WallpaperWind.hail
                     snowCover: WallpaperWind.snowCover
                     heat: WallpaperWind.heat

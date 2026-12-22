@@ -16,6 +16,9 @@ Item {
     property real cloud: 0
     property real slant: 0
     property real drift: 0
+    property real leafAmount: 0
+    property color leafColor: "#ffd159"
+    property color leafShade: "#b5702a"
     property real fog: 0
     property real hail: 0
     property real snowCover: 0
@@ -32,6 +35,9 @@ Item {
     // Weather fades in and out instead of switching
     Behavior on rain { NumberAnimation { duration: 4000 } }
     Behavior on snow { NumberAnimation { duration: 4000 } }
+    Behavior on leafAmount { NumberAnimation { duration: 4000 } }
+    Behavior on leafColor { ColorAnimation { duration: 4000 } }
+    Behavior on leafShade { ColorAnimation { duration: 4000 } }
     Behavior on fog { NumberAnimation { duration: 4000 } }
     Behavior on hail { NumberAnimation { duration: 4000 } }
     Behavior on heat { NumberAnimation { duration: 4000 } }
@@ -65,6 +71,9 @@ Item {
         property real cloud: root.cloud
         property real slant: root.slant
         property real drift: root.drift
+        property real leafAmount: root.leafAmount
+        property color leafColor: root.leafColor
+        property color leafShade: root.leafShade
         property real fog: root.fog
         property real hail: root.hail
         property real snowCover: root.snowCover
@@ -79,6 +88,6 @@ Item {
         property real glyphs: root.meta.glyphs
         property vector2d grid: Qt.vector2d(root.meta.cols, root.meta.rows)
         property vector2d tiles: Qt.vector2d(root.meta.tilesX, root.meta.tilesY)
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-landscape.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-wallpaper.frag.qsb")
     }
 }
