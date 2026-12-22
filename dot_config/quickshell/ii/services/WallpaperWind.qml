@@ -22,8 +22,11 @@ Singleton {
     property real easing: 0.5     // how quickly the wind changes, per second
 
     // Windows on every visible workspace: draw half as often to save power. The scene keeps its pace.
-    readonly property bool covered: Hyprland.monitors.values.length > 0 && Hyprland.monitors.values.every(m =>
-        HyprlandData.windowList.some(w => w.workspace.id === m.activeWorkspace?.id))
+    readonly property bool covered: {
+        const monitors = Hyprland.monitors?.values ?? [];
+        const windows = HyprlandData.windowList ?? []; // both are empty while the shell starts
+        return monitors.length > 0 && monitors.every(m => windows.some(w => w.workspace.id === m.activeWorkspace?.id)) === true;
+    }
     readonly property int frameTime: covered ? 100 : 50
 
     readonly property var cfg: Config.options.background.animation
