@@ -88,6 +88,15 @@ Singleton {
         onTriggered: root.previewName = ""
     }
 
+    // --- Landscape ---
+    readonly property var scenes: ["meadow", "lake", "giant", "island"]
+    property string previewSceneName: ""
+    readonly property int scene: Math.max(0, scenes.indexOf(previewSceneName || cfg.scene))
+    Timer {
+        id: scenePreviewTimer
+        onTriggered: root.previewSceneName = ""
+    }
+
     // --- Leaf colour ---
     readonly property var trees: ({
         gold: { amount: 0, color: "#ffd159", shade: "#b5702a" }, // the clip's own colours
@@ -184,6 +193,14 @@ Singleton {
             weatherPreviewTimer.restart();
             return "Showing " + name;
         }
+        // Shows one landscape for `seconds`, then returns to the configured one
+        function previewScene(name: string, seconds: int): string {
+            if (!root.scenes.includes(name)) return "Choose one of: " + root.scenes.join(", ");
+            root.previewSceneName = name;
+            scenePreviewTimer.interval = Math.max(5, seconds) * 1000;
+            scenePreviewTimer.restart();
+            return "Showing " + name;
+        }
         // Shows one leaf colour for `seconds`, then returns to the configured one
         function previewTree(name: string, seconds: int): string {
             if (!root.trees[name]) return "Choose one of: " + Object.keys(root.trees).join(", ");
@@ -194,7 +211,7 @@ Singleton {
         }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players });
+                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players });
         }
     }
 

@@ -16,6 +16,7 @@ Item {
     property real cloud: 0
     property real slant: 0
     property real drift: 0
+    property real scene: 0 // 0 meadow, 1 lake, 2 giant, 3 island
     property real leafAmount: 0
     property color leafColor: "#ffd159"
     property color leafShade: "#b5702a"
@@ -71,6 +72,7 @@ Item {
         property real cloud: root.cloud
         property real slant: root.slant
         property real drift: root.drift
+        property real scene: root.scene
         property real leafAmount: root.leafAmount
         property color leafColor: root.leafColor
         property color leafShade: root.leafShade
@@ -88,6 +90,6 @@ Item {
         property real glyphs: root.meta.glyphs
         property vector2d grid: Qt.vector2d(root.meta.cols, root.meta.rows)
         property vector2d tiles: Qt.vector2d(root.meta.tilesX, root.meta.tilesY)
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-wallpaper.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-world.frag.qsb")
     }
 }
