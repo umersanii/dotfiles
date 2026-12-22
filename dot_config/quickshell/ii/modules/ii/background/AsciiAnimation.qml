@@ -32,6 +32,7 @@ Item {
     property real moonAlt: -1
     property point moon: Qt.point(0.5, 2)
     property real moonPhase: 0
+    property point pan: Qt.point(0, 0) // viewpoint, -1..1: near things move more than far ones
 
     // Weather fades in and out instead of switching
     Behavior on rain { NumberAnimation { duration: 4000 } }
@@ -87,9 +88,10 @@ Item {
         property real moonAlt: root.moonAlt
         property point moon: root.moon
         property real moonPhase: root.moonPhase
+        property point pan: root.pan
         property real glyphs: root.meta.glyphs
         property vector2d grid: Qt.vector2d(root.meta.cols, root.meta.rows)
         property vector2d tiles: Qt.vector2d(root.meta.tilesX, root.meta.tilesY)
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-realm.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-depth.frag.qsb")
     }
 }

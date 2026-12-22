@@ -143,6 +143,14 @@ Variants {
             anchors.fill: parent
             clip: true
 
+            // Pointer over the desktop, -1..1: shifts the viewpoint of animated wallpapers
+            property point gaze: Qt.point(0, 0)
+            HoverHandler {
+                id: gazeHandler
+                enabled: animationLoader.active
+                onPointChanged: if (hovered) parent.gaze = Qt.point(point.position.x / parent.width * 2 - 1, point.position.y / parent.height * 2 - 1)
+            }
+
             // Wallpaper
             StyledImage {
                 id: wallpaper
@@ -238,6 +246,13 @@ Variants {
                     moonAlt: WallpaperWind.moon.alt
                     moon: Qt.point(WallpaperWind.moon.x, WallpaperWind.moon.y)
                     moonPhase: WallpaperWind.moonPhase
+
+                    // Follows the pointer, and turns a little with the workspace and sidebars
+                    property real panX: animationLoader.parent.gaze.x * 0.7 + (wallpaper.effectiveValueX - 0.5) * 1.2
+                    property real panY: animationLoader.parent.gaze.y * 0.7
+                    Behavior on panX { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
+                    Behavior on panY { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
+                    pan: Qt.point(panX, panY)
 
                     readonly property bool playing: ready && bgRoot.visible
                     onPlayingChanged: WallpaperWind.players += playing ? 1 : -1
