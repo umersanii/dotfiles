@@ -3,9 +3,10 @@ pragma ComponentBehavior: Bound
 
 import qs.modules.common
 import Quickshell
+import Quickshell.Io
 import QtQuick
 
-// Weather-driven motion for animated ASCII wallpapers. One shared clock, so
+// Weather, wind, sun and moon for animated ASCII wallpapers. One shared clock, so
 // every monitor shows the same moment. Real wind speed sets the pace; random
 // lulls and gusts vary it.
 Singleton {
@@ -31,12 +32,69 @@ Singleton {
     readonly property real slant: Math.min(0.8, windKmh * 0.02) // cells sideways per row
 
     // WMO weather codes (Open-Meteo)
-    readonly property real cloud: code === 2 ? 0.35 : code === 3 ? 0.7 : code >= 45 ? 0.85 : 0
+    readonly property real cloud: code === 1 ? 0.15 : code === 2 ? 0.35 : code === 3 ? 0.7 : code >= 45 ? 0.85 : 0
     readonly property real rain: ({
         51: 0.2, 53: 0.3, 55: 0.4, 56: 0.25, 57: 0.4, 61: 0.35, 63: 0.6, 65: 1, 66: 0.4, 67: 0.8,
         80: 0.4, 81: 0.65, 82: 1, 95: 0.8, 96: 0.9, 99: 1
     })[code] ?? 0
     readonly property real snow: ({ 71: 0.35, 73: 0.6, 75: 1, 77: 0.4, 85: 0.5, 86: 1 })[code] ?? 0
+
+    // --- Sun and moon ---
+    property real drift: 0        // how far the clouds have travelled, in cells
+    property real previewDays: -1 // >= 0 while a sped-up day is playing
+    property real previewLength: 40
+    property date now: new Date()
+
+    function clockMinutes(text, fallback) {
+        const m = /^(\d{1,2}):(\d{2})/.exec(text ?? "");
+        return m ? parseInt(m[1]) * 60 + parseInt(m[2]) : fallback;
+    }
+    readonly property real sunrise: clockMinutes(Weather.data.sunrise, 390)
+    readonly property real sunset: Math.max(sunrise + 60, clockMinutes(Weather.data.sunset, 1080))
+    readonly property real dayLength: sunset - sunrise
+    readonly property real minutes: now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60
+
+    // t: 0 rising, 1 setting, beyond = below the horizon. East (rising) is on the left.
+    function place(t, downLength, upLength) {
+        const tNight = t > 1 ? (t - 1) * upLength / downLength : 0;
+        const alt = t <= 1 ? Math.sin(Math.PI * t) : -Math.sin(Math.PI * Math.min(1, tNight));
+        const x = t <= 1 ? t : tNight < 0.5 ? 1 : 0;
+        return { alt: alt, x: 0.06 + 0.88 * x, y: 0.865 - 0.735 * alt };
+    }
+    readonly property var sun: {
+        if (!cfg.dayNight) return { alt: -1, x: 0.5, y: 2 };
+        const since = (minutes - sunrise + 1440) % 1440;
+        return place(since / dayLength, 1440 - dayLength, dayLength);
+    }
+    // 0 new, 0.25 first quarter, 0.5 full. Counted from the new moon of 2000-01-06 18:14 UTC.
+    readonly property real moonPhase: ((now.getTime() / 86400000 - 10962.7597) / 29.530588853) % 1
+    readonly property var moon: {
+        // Crosses the sky later than the sun by its phase; a full moon is up for about the length of the night
+        const up = 720 + (dayLength - 720) * Math.cos(2 * Math.PI * moonPhase);
+        const rise = (sunrise + sunset) / 2 + moonPhase * 1440 - up / 2;
+        const since = ((minutes - rise) % 1440 + 1440) % 1440;
+        return place(since / up, 1440 - up, up);
+    }
+
+    Timer {
+        interval: 5000
+        repeat: true
+        triggeredOnStart: true
+        running: root.players > 0 && root.previewDays < 0
+        onTriggered: root.now = new Date()
+    }
+    IpcHandler {
+        target: "wallpaper"
+        // Plays the next 24 hours in `seconds`, then returns to the real time
+        function previewDay(seconds: int): void {
+            root.previewLength = Math.max(5, seconds);
+            root.previewDays = 0;
+        }
+        function state(): string {
+            return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
+                moonPhase: root.moonPhase, windKmh: root.windKmh, gust: root.gust, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players });
+        }
+    }
 
     function nextGust() {
         const r = Math.random();
@@ -67,6 +125,12 @@ Singleton {
             last = now;
             root.gust += (root.gustTarget - root.gust) * Math.min(1, dt * root.easing);
             root.phase = (root.phase + dt * 20 * root.base * root.gust) % 1e6;
+            root.drift = (root.drift + dt * (0.3 + root.windKmh * 0.05) * (0.6 + 0.4 * root.gust)) % 100000;
+            if (root.previewDays >= 0) {
+                root.previewDays += dt / root.previewLength;
+                if (root.previewDays >= 1) root.previewDays = -1;
+                root.now = new Date(now + Math.max(0, root.previewDays) * 86400000);
+            }
             root.fallTime = (root.fallTime + dt) % 3600;
         }
     }

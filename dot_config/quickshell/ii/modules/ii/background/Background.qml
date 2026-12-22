@@ -222,6 +222,12 @@ Variants {
                     snow: WallpaperWind.snow
                     cloud: WallpaperWind.cloud
                     slant: WallpaperWind.slant
+                    drift: WallpaperWind.drift
+                    sunAlt: WallpaperWind.sun.alt
+                    sun: Qt.point(WallpaperWind.sun.x, WallpaperWind.sun.y)
+                    moonAlt: WallpaperWind.moon.alt
+                    moon: Qt.point(WallpaperWind.moon.x, WallpaperWind.moon.y)
+                    moonPhase: WallpaperWind.moonPhase
 
                     readonly property bool playing: ready && bgRoot.visible
                     onPlayingChanged: WallpaperWind.players += playing ? 1 : -1

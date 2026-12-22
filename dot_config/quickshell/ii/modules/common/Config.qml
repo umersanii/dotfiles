@@ -223,6 +223,7 @@ Singleton {
                 property JsonObject animation: JsonObject { // pre-baked animated wallpapers
                     property real speed: 1 // overall pace, 1 = normal
                     property bool weather: true // real wind, rain, snow and clouds
+                    property bool dayNight: true // sun, moon and sky follow the local time; false = always night
                 }
                 property JsonObject ascii: JsonObject { // live ASCII rendering of the wallpaper
                     property bool enable: true

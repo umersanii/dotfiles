@@ -15,6 +15,13 @@ Item {
     property real snow: 0
     property real cloud: 0
     property real slant: 0
+    property real drift: 0
+    // Sun and moon: altitude -1..1 (0 = horizon), position as a fraction of the picture
+    property real sunAlt: -1
+    property point sun: Qt.point(0.5, 2)
+    property real moonAlt: -1
+    property point moon: Qt.point(0.5, 2)
+    property real moonPhase: 0
 
     // Weather fades in and out instead of switching
     Behavior on rain { NumberAnimation { duration: 4000 } }
@@ -47,9 +54,15 @@ Item {
         property real snow: root.snow
         property real cloud: root.cloud
         property real slant: root.slant
+        property real drift: root.drift
+        property real sunAlt: root.sunAlt
+        property point sun: root.sun
+        property real moonAlt: root.moonAlt
+        property point moon: root.moon
+        property real moonPhase: root.moonPhase
         property real glyphs: root.meta.glyphs
         property vector2d grid: Qt.vector2d(root.meta.cols, root.meta.rows)
         property vector2d tiles: Qt.vector2d(root.meta.tilesX, root.meta.tilesY)
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-animation.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-scene.frag.qsb")
     }
 }
