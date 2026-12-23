@@ -138,7 +138,18 @@ Singleton {
     readonly property int dayOfYear: previewYear >= 0 ? (today + Math.floor(previewYear) - 1) % 365 + 1 : today
     readonly property int today: Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 0)) / 86400000)
     readonly property var leaves: {
-        return trees[previewTreeName] ?? leavesOn(dayOfYear);
+        const own = trees[previewTreeName] ?? leavesOn(dayOfYear);
+        if (!MusicColors.key) return own;
+        // Music tints the leaves with the colour of the album art
+        const part = 0.45;
+        const amount = own.amount + (1 - own.amount) * part;
+        const art = Qt.color("#" + MusicColors.key);
+        const blend = (x, light) => {
+            const p = Qt.color(x), q = Qt.hsla(Math.max(0, art.hslHue), Math.max(0.55, art.hslSaturation), light, 1);
+            const w = part / amount;
+            return Qt.rgba(p.r + (q.r - p.r) * w, p.g + (q.g - p.g) * w, p.b + (q.b - p.b) * w, 1);
+        };
+        return { amount: amount, color: blend(own.color, 0.66), shade: blend(own.shade, 0.36) };
     }
     function leavesOn(day) {
         if (trees[cfg.tree]) return trees[cfg.tree];
@@ -181,6 +192,16 @@ Singleton {
     Timer {
         id: treePreviewTimer
         onTriggered: root.previewTreeName = ""
+    }
+
+    // --- Birds: they come with music, and fly on out of the picture when it ends ---
+    property vector3d birds: Qt.vector3d(0, 0, 0)
+    property bool previewBirds: false
+    readonly property bool singing: MusicColors.playing || previewBirds
+    onSingingChanged: birds = singing ? Qt.vector3d(birds.x, birds.y, birds.x) : Qt.vector3d(birds.x, birds.x, 1e6)
+    Timer {
+        id: birdPreviewTimer
+        onTriggered: root.previewBirds = false
     }
 
     // --- Sun and moon ---
@@ -241,6 +262,12 @@ Singleton {
             yearPreview.duration = Math.max(10, seconds) * 1000;
             yearPreview.restart();
         }
+        // Lets birds in for `seconds`, as music does
+        function previewBirds(seconds: int): void {
+            root.previewBirds = true;
+            birdPreviewTimer.interval = Math.max(5, seconds) * 1000;
+            birdPreviewTimer.restart();
+        }
         // Shows one kind of weather for `seconds`, then returns to the real weather
         function previewWeather(name: string, seconds: int): string {
             if (!root.samples[name]) return "Choose one of: " + Object.keys(root.samples).join(", ");
@@ -267,7 +294,7 @@ Singleton {
         }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
+                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds.x, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
         }
     }
 
@@ -309,6 +336,9 @@ Singleton {
                 root.now = new Date(now + Math.max(0, root.previewDays) * 86400000);
             }
             root.fallTime = (root.fallTime + dt) % 3600;
+            if (root.singing || root.birds.x < root.birds.y + 45) // 45 s: the slowest bird is gone
+                root.birds = Qt.vector3d(root.birds.x + dt, root.birds.y, root.birds.z);
+            else if (root.birds.x > 0) root.birds = Qt.vector3d(0, 0, 0);
         }
     }
 }

@@ -7,8 +7,10 @@ from album art, and live-update cava's gradient. Resets to default on exit.
 import subprocess, re, colorsys, os, sys, time, signal, shutil, urllib.request
 
 CAVA_CONFIG    = os.path.expanduser("~/.config/cava/config")
-PLAYERS        = "firefox,edge,chromium,chrome"
-MUSIC_URL      = "music.youtube.com"   # only respond to YouTube Music
+# Browsers and video players also play videos. Same rules as in quickshell's MusicColors.qml.
+BROWSERS       = re.compile(r"firefox|zen|chrom|edge|brave|vivaldi|opera|plasma-browser", re.I)
+MUSIC_URL      = re.compile(r"music\.youtube|spotify|soundcloud|music\.apple|deezer|tidal|bandcamp")
+VIDEO_PLAYERS  = re.compile(r"mpv|vlc|celluloid|totem|haruna", re.I)
 ART_CACHE      = os.path.expanduser("~/.cache/cava-colors/art")
 KEY_COLOR_FILE = "/tmp/cava-key-color"
 DEFAULT        = ["#ffffff", "#c2c2c2", "#aeaeae", "#9b9b9b", "#888888", "#747474", "#606060", "#4d4d4d"]
@@ -26,16 +28,32 @@ def run(cmd):
         return None
 
 
-def get_title():
-    return run(["playerctl", f"--player={PLAYERS}", "metadata", "xesam:title"])
+_last_player = None
 
-
-def get_art_url():
-    return run(["playerctl", f"--player={PLAYERS}", "metadata", "mpris:artUrl"])
-
-
-def get_track_url():
-    return run(["playerctl", f"--player={PLAYERS}", "metadata", "xesam:url"])
+def get_track():
+    """(title, art url, track url) of the player with music: the playing one, else the last one."""
+    global _last_player
+    sep = "\x1f"
+    fields = ["playerInstance", "status", "xesam:title", "mpris:artUrl", "xesam:url", "xesam:album"]
+    out = run(["playerctl", "-a", "metadata", "--format", sep.join("{{%s}}" % f for f in fields)])
+    found = None
+    for line in (out or "").splitlines():
+        parts = line.split(sep)
+        if len(parts) != len(fields):
+            continue
+        player, status, title, art, url, album = parts
+        if BROWSERS.search(player) and not MUSIC_URL.search(url):
+            continue
+        if VIDEO_PLAYERS.search(player) and not album:
+            continue
+        if status == "Playing" or (found is None and player == _last_player):
+            found = (player, (title or None, art or None, url or None))
+            if status == "Playing":
+                break
+    if not found:
+        return None, None, None
+    _last_player = found[0]
+    return found[1]
 
 
 _YT_ID_PATTERNS = [
@@ -158,6 +176,7 @@ def write_key_color(hex6):
     try:
         with open(KEY_COLOR_FILE, "w") as f:
             f.write(hex6)
+        print(hex6, flush=True)     # for quickshell, see music-colors.sh
     except Exception:
         pass
 
@@ -177,14 +196,8 @@ def main():
     pending_since = None    # title changed but MPRIS url still points at the old video
 
     while True:
-        title = get_title()
-        art_url = get_art_url()
-        track_url = get_track_url()
+        title, art_url, track_url = get_track()
         vid = extract_youtube_id(track_url, art_url)
-
-        # A plain YouTube tab exposes the same MPRIS player, so gate on the URL
-        if title and track_url and MUSIC_URL not in track_url:
-            title, vid = None, None
 
         # Firefox swaps the MPRIS art file (new filename each time) shortly
         # after the title updates; including art_url in the key means a

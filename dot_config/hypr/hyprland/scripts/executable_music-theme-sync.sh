@@ -66,6 +66,8 @@ apply_wall_tint() {
     esac
     base=$(cat "$BASE_WALL_FILE" 2>/dev/null)
     [ -f "$base" ] || return
+    # Animated wallpapers tint their own leaves (WallpaperWind.qml); a picture would stop them
+    [ -f "$(dirname "$base")/.$(basename "${base%.*}").anim/meta.json" ] && return
     case "${base,,}" in *.mp4|*.webm|*.mkv|*.avi|*.mov) return ;; esac
     # Lift the key color: keep its hue, raise lightness/saturation so the tint
     # still reads on a dark wallpaper (a dark key would just blend to mud)

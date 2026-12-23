@@ -16,9 +16,6 @@ sys.exit(0 if any('Music Player' in c['title'] for c in json.load(sys.stdin)) el
 close_all() {
     pkill -f "standalone_app.py" 2>/dev/null
     pkill -x cava 2>/dev/null
-    pkill -f "cava-colors.py" 2>/dev/null
-    pkill -f "keyboard-music-sync.py" 2>/dev/null
-    pkill -f "music-theme-sync.sh" 2>/dev/null   # SIGTERM -> restores base theme
 }
 
 if is_running; then
@@ -37,12 +34,7 @@ sleep 0.3
 
 notify-send -a "Music Dashboard" -i audio-headphones "Opening..." -t 2000
 
-echo "$(date '+%H:%M:%S') Launching cava-colors..." >> "$DBG"
-python3 ~/.config/hypr/hyprland/scripts/cava-colors.py &
-echo "$(date '+%H:%M:%S') Launching keyboard-music-sync..." >> "$DBG"
-python3 ~/.config/hypr/hyprland/scripts/keyboard-music-sync.py &
-echo "$(date '+%H:%M:%S') Launching music-theme-sync..." >> "$DBG"
-bash ~/.config/hypr/hyprland/scripts/music-theme-sync.sh &
+# Album colours do not wait for this window: quickshell runs music-colors.sh whenever music plays
 echo "$(date '+%H:%M:%S') Launching cava (raw output, no terminal)..." >> "$DBG"
 rm -f /tmp/cava-dashboard.fifo
 cava &

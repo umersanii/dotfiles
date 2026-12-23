@@ -171,7 +171,7 @@ cycle_effect() {
 sync_accent() {
     QUIET=1
     ensure_state_file
-    [[ "$SOURCE" == accent && ! -e "$MUSIC_LOCK" ]] || return 0
+    [[ "$SOURCE" == accent && ! ( -e "$MUSIC_LOCK" && -d "/proc/$(cat "$MUSIC_LOCK" 2>/dev/null)/fd" ) ]] || return 0
     case "${EFFECTS[$EFFECT_INDEX]}" in
         Direct|Breathing) set_effect "${EFFECTS[$EFFECT_INDEX]}" ;;
     esac
