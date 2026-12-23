@@ -4,7 +4,7 @@ keyboard-music-sync: Reads /tmp/cava-key-color (written by cava-colors.py)
 and applies a 4-zone symmetric gradient to the Lenovo Legion keyboard via OpenRGB.
 Left/Right edges are darker; Left-Center/Right-Center are brightest.
 
-On startup:  saves legion_rgb.sh state, writes /tmp/music-keyboard-mode lock.
+On startup:  writes /tmp/music-keyboard-mode lock.
 On exit:     restores pre-music keyboard state, removes lock.
 """
 
@@ -13,49 +13,14 @@ import subprocess, colorsys, os, sys, time, signal
 KEY_COLOR_FILE   = "/tmp/cava-key-color"
 LOCK_FILE        = "/tmp/music-keyboard-mode"
 LEGION_RGB       = os.path.expanduser("~/.config/hypr/hyprland/scripts/legion_rgb.sh")
-STATE_FILE       = os.path.expanduser("~/.local/state/legion-rgb/state")
 DEFAULT_COLOR    = "888888"
 DEVICE_IDX       = 0
 
-# Must mirror the arrays in legion_rgb.sh exactly
-PALETTE = [
-    "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00",
-    "00FFFF", "FF00FF", "FF5500", "55FF00", "00FF55",
-    "0055FF", "5500FF", "FF0055",
-]
-EFFECTS = ["Direct", "Breathing", "Rainbow Wave", "Spectrum Cycle"]
 
-
-# ── legion_rgb state ──────────────────────────────────────────────────────────
-
-def read_legion_state():
-    """Return (color_idx, effect_idx) from legion-rgb's state file."""
-    try:
-        vals = {}
-        for line in open(STATE_FILE):
-            k, _, v = line.strip().partition("=")
-            vals[k.strip()] = v.strip()
-        ci = int(vals.get("COLOR_INDEX", 0)) % len(PALETTE)
-        ei = int(vals.get("EFFECT_INDEX", 0)) % len(EFFECTS)
-        return ci, ei
-    except Exception:
-        return 0, 0     # fallback: White / Direct
-
-
-def restore_legion_state(color_idx, effect_idx):
-    """Hand control back to legion_rgb.sh using the saved indices."""
-    effect = EFFECTS[effect_idx]
-    if effect == "Direct":
-        subprocess.run([LEGION_RGB, "color", PALETTE[color_idx]],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    else:
-        cmd_map = {
-            "Breathing":      ["white-breathing"],
-            "Rainbow Wave":   ["effect", "Rainbow Wave"],
-            "Spectrum Cycle": ["effect", "Spectrum Cycle"],
-        }
-        subprocess.run([LEGION_RGB] + cmd_map.get(effect, ["white-breathing"]),
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def restore_keyboard():
+    """Hand control back to legion_rgb.sh, which remembers its own state."""
+    subprocess.run([LEGION_RGB, "restore"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 # ── lock ──────────────────────────────────────────────────────────────────────
@@ -119,12 +84,9 @@ def read_key_color():
 
 # ── lifecycle ─────────────────────────────────────────────────────────────────
 
-_saved_state = (0, 0)
-
-
 def shutdown(*_):
     release_lock()
-    restore_legion_state(*_saved_state)
+    restore_keyboard()
     sys.exit(0)
 
 
@@ -133,8 +95,6 @@ signal.signal(signal.SIGINT,  shutdown)
 
 
 def main():
-    global _saved_state
-    _saved_state = read_legion_state()
     acquire_lock()
 
     last = None

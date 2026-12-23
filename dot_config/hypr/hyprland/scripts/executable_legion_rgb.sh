@@ -5,6 +5,12 @@ set -euo pipefail
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/legion-rgb"
 STATE_FILE="$STATE_DIR/state"
 
+# The keyboard follows the shell accent (matugen, scripts/colors/wallpaper-accent.sh).
+# While music tints the shell, base-colors.json holds the wallpaper's own accent.
+COLORS_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/quickshell/user/generated/colors.json"
+BASE_COLORS_FILE="$HOME/.cache/muser/base-colors.json"
+MUSIC_LOCK="/tmp/music-keyboard-mode"
+
 PALETTE=(
     FFFFFF # White
     FF0000 # Red
@@ -32,7 +38,10 @@ EFFECTS=(
 DEVICE_INDEX=""
 BREATHING_SPEED=15
 
+QUIET=""
+
 notify() {
+    [[ -n "$QUIET" ]] && return 0
     if command -v notify-send >/dev/null 2>&1; then
         notify-send "Legion Keyboard RGB" "$1"
     fi
@@ -74,6 +83,21 @@ openrgb_apply() {
     fi
 }
 
+# Accent as an LED colour: same hue, full brightness, stronger saturation, because
+# pastel screen colours look white on LEDs. Grey accents give white.
+accent_color() {
+    local file="$COLORS_FILE" hex
+    [[ -f "$BASE_COLORS_FILE" ]] && file="$BASE_COLORS_FILE"
+    hex="$(jq -r '.primary // empty' "$file" 2>/dev/null | tr -cd '0-9a-fA-F')" || hex=""
+    [[ "$hex" =~ ^[0-9a-fA-F]{6}$ ]] || hex="FFFFFF"
+    python3 -c '
+import colorsys, sys
+c = sys.argv[1]
+h, s, v = colorsys.rgb_to_hsv(*(int(c[i:i+2], 16) / 255 for i in (0, 2, 4)))
+s = 0 if s < 0.12 else max(s, 0.88)
+print("%02X%02X%02X" % tuple(round(x * 255) for x in colorsys.hsv_to_rgb(h, s, 1)))' "$hex" 2>/dev/null || echo FFFFFF
+}
+
 ensure_state_file() {
     mkdir -p "$STATE_DIR"
 
@@ -81,6 +105,7 @@ ensure_state_file() {
         cat > "$STATE_FILE" <<EOF
 COLOR_INDEX=0
 EFFECT_INDEX=0
+SOURCE=accent
 EOF
     fi
 
@@ -88,12 +113,15 @@ EOF
     source "$STATE_FILE"
     COLOR_INDEX="${COLOR_INDEX:-0}"
     EFFECT_INDEX="${EFFECT_INDEX:-0}"
+    SOURCE="${SOURCE:-accent}" # accent, fixed (a colour picked by hand) or off
 }
 
 save_state() {
     cat > "$STATE_FILE" <<EOF
 COLOR_INDEX=$COLOR_INDEX
 EFFECT_INDEX=$EFFECT_INDEX
+SOURCE=$SOURCE
+FIXED=${FIXED:-}
 EOF
 }
 
@@ -111,7 +139,9 @@ set_effect() {
     resolve_device_index
 
     if [[ "$mode" == "Breathing" ]]; then
-        openrgb_apply --mode "$mode" --color "FFFFFF" --speed "$BREATHING_SPEED"
+        openrgb_apply --mode "$mode" --color "$(accent_color)" --speed "$BREATHING_SPEED"
+    elif [[ "$mode" == "Direct" ]]; then
+        openrgb_apply --mode "$mode" --color "$(accent_color)"
     else
         openrgb_apply --mode "$mode"
     fi
@@ -121,16 +151,41 @@ set_effect() {
 
 cycle_color() {
     ensure_state_file
+    SOURCE=fixed
     COLOR_INDEX=$(( (COLOR_INDEX + 1) % ${#PALETTE[@]} ))
+    FIXED="${PALETTE[$COLOR_INDEX]}"
     save_state
-    set_static_color "${PALETTE[$COLOR_INDEX]}"
+    set_static_color "$FIXED"
 }
 
 cycle_effect() {
     ensure_state_file
+    SOURCE=accent
     EFFECT_INDEX=$(( (EFFECT_INDEX + 1) % ${#EFFECTS[@]} ))
     save_state
     set_effect "${EFFECTS[$EFFECT_INDEX]}"
+}
+
+# Called when the shell accent changes: same effect, new colour. Leaves the keyboard
+# alone if it is off, has a hand-picked colour, or belongs to the music mode.
+sync_accent() {
+    QUIET=1
+    ensure_state_file
+    [[ "$SOURCE" == accent && ! -e "$MUSIC_LOCK" ]] || return 0
+    case "${EFFECTS[$EFFECT_INDEX]}" in
+        Direct|Breathing) set_effect "${EFFECTS[$EFFECT_INDEX]}" ;;
+    esac
+}
+
+# Puts the keyboard back the way it was before the music mode took over.
+restore() {
+    QUIET=1
+    ensure_state_file
+    case "$SOURCE" in
+        off) set_static_color 000000 ;;
+        fixed) set_static_color "${FIXED:-FFFFFF}" ;;
+        *) set_effect "${EFFECTS[$EFFECT_INDEX]}" ;;
+    esac
 }
 
 usage() {
@@ -140,7 +195,9 @@ Usage:
   legion_rgb.sh cycle-effect
   legion_rgb.sh color <HEX>     # Example: legion_rgb.sh color FF00AA
     legion_rgb.sh effect <MODE>   # Direct | Breathing | Rainbow Wave | Spectrum Cycle
-    legion_rgb.sh white-breathing # Sets Breathing mode with white color
+    legion_rgb.sh breathing       # Breathing in the shell accent colour
+    legion_rgb.sh sync            # Reapply the accent after it changed (quiet)
+    legion_rgb.sh restore         # Reapply the saved state (quiet)
     legion_rgb.sh off             # Sets Direct mode with black color
 
 Requires: openrgb
@@ -157,8 +214,15 @@ main() {
         cycle-effect)
             cycle_effect
             ;;
-        white-breathing)
+        sync)
+            sync_accent
+            ;;
+        restore)
+            restore
+            ;;
+        breathing|white-breathing) # white-breathing is the old name
             ensure_state_file
+            SOURCE=accent
             # Find Breathing index
             for i in "${!EFFECTS[@]}"; do
                 if [[ "${EFFECTS[$i]}" == "Breathing" ]]; then
@@ -175,6 +239,10 @@ main() {
                 echo "Error: color must be a 6-digit hex value (e.g. FF00AA)" >&2
                 exit 1
             fi
+            ensure_state_file
+            SOURCE=fixed
+            FIXED="${hex^^}"
+            save_state
             set_static_color "${hex^^}"
             ;;
         effect)
@@ -204,6 +272,9 @@ main() {
         off)
             require_openrgb
             resolve_device_index
+            ensure_state_file
+            SOURCE=off
+            save_state
             openrgb_apply --mode "Direct" --color "000000"
             notify "Keyboard backlight turned off"
             ;;

@@ -39,4 +39,5 @@ fi
 printf '%s\n' "$palette" > "$COLORS"
 accent=$(jq -r .primary <<< "$palette" | tr -d '#')
 hyprctl dispatch "function() hl.config({ general = { col = { active_border = \"rgba(${accent}FF)\" } } }) end" >/dev/null 2>&1
+"$HOME/.config/hypr/hyprland/scripts/legion_rgb.sh" sync >/dev/null 2>&1 &   # keyboard lights
 exit 0

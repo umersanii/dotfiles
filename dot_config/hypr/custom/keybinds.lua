@@ -47,7 +47,7 @@ hl.bind("SUPER + F3", exec("wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%+ -l 1.5"), 
 hl.bind("SUPER + F4", exec("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), { locked = true, description = "Mic mute" })
 hl.bind("SUPER + F5", exec("qs -c $qsConfig ipc call brightness decrement || brightnessctl -c backlight s 5%-"), { locked = true, repeating = true, description = "Brightness down" })
 hl.bind("SUPER + F6", exec("qs -c $qsConfig ipc call brightness increment || brightnessctl -c backlight s 5%+"), { locked = true, repeating = true, description = "Brightness up" })
-hl.bind("SUPER + ALT + F7", exec(scripts .. "legion_rgb.sh white-breathing"), { description = "Keyboard RGB breathing" })
+hl.bind("SUPER + ALT + F7", exec(scripts .. "legion_rgb.sh breathing"), { description = "Keyboard RGB breathing" })
 hl.bind("SUPER + ALT + F8", exec(scripts .. "legion_rgb.sh cycle-effect"), { description = "Keyboard RGB next effect" })
 hl.bind("SUPER + ALT + F9", exec(scripts .. "legion_rgb.sh off"), { description = "Keyboard RGB off" })
 hl.bind("SUPER + ALT + B", exec(scripts .. "toggle_blur.sh"), { description = "Toggle transparency" })
