@@ -84,7 +84,7 @@ openrgb_apply() {
 }
 
 # Accent as an LED colour: same hue, full brightness, stronger saturation, because
-# pastel screen colours look white on LEDs. Grey accents give white.
+# pastel screen colours look white on LEDs. Greys stay white, faint tints stay faint.
 accent_color() {
     local file="$COLORS_FILE" hex
     [[ -f "$BASE_COLORS_FILE" ]] && file="$BASE_COLORS_FILE"
@@ -94,7 +94,7 @@ accent_color() {
 import colorsys, sys
 c = sys.argv[1]
 h, s, v = colorsys.rgb_to_hsv(*(int(c[i:i+2], 16) / 255 for i in (0, 2, 4)))
-s = 0 if s < 0.12 else max(s, 0.88)
+s = max(s, min(0.88, s * 3))
 print("%02X%02X%02X" % tuple(round(x * 255) for x in colorsys.hsv_to_rgb(h, s, 1)))' "$hex" 2>/dev/null || echo FFFFFF
 }
 

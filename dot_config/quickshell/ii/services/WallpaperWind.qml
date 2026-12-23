@@ -138,15 +138,17 @@ Singleton {
     readonly property int dayOfYear: previewYear >= 0 ? (today + Math.floor(previewYear) - 1) % 365 + 1 : today
     readonly property int today: Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 0)) / 86400000)
     readonly property var leaves: {
-        const fixed = trees[previewTreeName] ?? trees[cfg.tree];
-        if (fixed) return fixed;
+        return trees[previewTreeName] ?? leavesOn(dayOfYear);
+    }
+    function leavesOn(day) {
+        if (trees[cfg.tree]) return trees[cfg.tree];
         let i = seasons.length - 1; // from the last entry round to the first of next year
         for (let k = 0; k < seasons.length - 1; k++)
-            if (dayOfYear >= seasons[k][0] && dayOfYear < seasons[k + 1][0]) i = k;
+            if (day >= seasons[k][0] && day < seasons[k + 1][0]) i = k;
         const from = seasons[i], to = seasons[(i + 1) % seasons.length];
         // Days since the last peak, over days between the two
         const span = (to[0] - from[0] + 365) % 365;
-        const f = Math.min(1, ((dayOfYear - from[0] + 365) % 365) / span);
+        const f = Math.min(1, ((day - from[0] + 365) % 365) / span);
         const a = trees[from[1]], b = trees[to[1]];
         const amount = a.amount + (b.amount - a.amount) * f;
         const w = amount > 0 ? b.amount * f / amount : f; // the clip's own gold (amount 0) adds no colour
@@ -155,6 +157,18 @@ Singleton {
             return Qt.rgba(p.r + (q.r - p.r) * w, p.g + (q.g - p.g) * w, p.b + (q.b - p.b) * w, 1);
         };
         return { amount: amount, color: blend(a.color, b.color), shade: blend(a.shade, b.shade) };
+    }
+    // Bar, borders and keyboard take their accent from today's leaves. Previews leave them alone.
+    readonly property string accentColor: Qt.color(leavesOn(today).color).toString()
+    onAccentColorChanged: accentTimer.restart()
+    Timer {
+        id: accentTimer
+        interval: 3000
+        running: true
+        onTriggered: {
+            if (root.previewDays >= 0) return restart(); // the date is not the real one
+            Quickshell.execDetached(["bash", Quickshell.shellPath("scripts/colors/wallpaper-accent.sh"), "--tree", root.accentColor]);
+        }
     }
     NumberAnimation {
         id: yearPreview
