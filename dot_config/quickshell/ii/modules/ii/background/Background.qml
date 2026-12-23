@@ -246,6 +246,7 @@ Variants {
                     moonAlt: WallpaperWind.moon.alt
                     moon: Qt.point(WallpaperWind.moon.x, WallpaperWind.moon.y)
                     moonPhase: WallpaperWind.moonPhase
+                    lean: WallpaperWind.moon.lean
 
                     // Follows the pointer, and turns a little with the workspace and sidebars
                     property real panX: animationLoader.parent.gaze.x * 0.7 + (wallpaper.effectiveValueX - 0.5) * 1.2

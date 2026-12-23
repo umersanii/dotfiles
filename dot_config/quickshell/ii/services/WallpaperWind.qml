@@ -164,7 +164,9 @@ Singleton {
         const tNight = t > 1 ? (t - 1) * upLength / downLength : 0;
         const alt = t <= 1 ? Math.sin(Math.PI * t) : -Math.sin(Math.PI * Math.min(1, tNight));
         const x = t <= 1 ? t : tNight < 0.5 ? 1 : 0;
-        return { alt: alt, x: 0.06 + 0.88 * x, y: 0.865 - 0.735 * alt };
+        // -1 rising .. 1 setting, and gently back while below the horizon
+        const lean = t <= 1 ? -Math.cos(Math.PI * t) : Math.cos(Math.PI * Math.min(1, tNight));
+        return { alt: alt, x: 0.06 + 0.88 * x, y: 0.865 - 0.735 * alt, lean: lean };
     }
     readonly property var sun: {
         if (!cfg.dayNight) return { alt: -1, x: 0.5, y: 2 };
