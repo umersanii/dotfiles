@@ -197,6 +197,16 @@ Singleton {
     // --- Birds: they come with music, and fly on out of the picture when it ends ---
     property vector3d birds: Qt.vector3d(0, 0, 0)
     property bool previewBirds: false
+    property real beat: 1000  // seconds since the last beat
+    property real lastBeat: 0
+    Process { // listens for the beat, only while there are birds to see
+        running: root.singing && root.players > 0 && !root.covered
+        environment: ({ OMP_NUM_THREADS: "1", OPENBLAS_NUM_THREADS: "1" })
+        command: ["setpriv", "--pdeathsig", "TERM", "python3", `${Quickshell.env("HOME")}/.config/hypr/hyprland/scripts/music-beats.py`]
+        stdout: SplitParser {
+            onRead: root.lastBeat = Date.now()
+        }
+    }
     readonly property bool singing: MusicColors.playing || previewBirds
     onSingingChanged: birds = singing ? Qt.vector3d(birds.x, birds.y, birds.x) : Qt.vector3d(birds.x, birds.x, 1e6)
     Timer {
@@ -294,7 +304,7 @@ Singleton {
         }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds.x, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
+                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds.x, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
         }
     }
 
@@ -336,6 +346,7 @@ Singleton {
                 root.now = new Date(now + Math.max(0, root.previewDays) * 86400000);
             }
             root.fallTime = (root.fallTime + dt) % 3600;
+            root.beat = Math.min(1000, (now - root.lastBeat) / 1000);
             if (root.singing || root.birds.x < root.birds.y + 45) // 45 s: the slowest bird is gone
                 root.birds = Qt.vector3d(root.birds.x + dt, root.birds.y, root.birds.z);
             else if (root.birds.x > 0) root.birds = Qt.vector3d(0, 0, 0);

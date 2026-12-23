@@ -35,6 +35,7 @@ Item {
     property point moon: Qt.point(0.5, 2)
     property real moonPhase: 0
     property vector3d birds: Qt.vector3d(0, 0, 0) // seconds of flight; none set off between y and z
+    property real beat: 1000 // seconds since the last beat of the music
     property real lean: 0 // -1 moonrise .. 1 moonset: the meadow shifts against the sky
     property point pan: Qt.point(0, 0) // viewpoint, -1..1: near things move more than far ones
 
@@ -96,10 +97,11 @@ Item {
         property point pan: root.pan
         property real lean: root.lean
         property vector3d birds: root.birds
+        property real beat: root.beat
         property real push: root.push
         property real glyphs: root.meta.glyphs
         property vector2d grid: Qt.vector2d(root.meta.cols, root.meta.rows)
         property vector2d tiles: Qt.vector2d(root.meta.tilesX, root.meta.tilesY)
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-songbirds.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-notebirds.frag.qsb")
     }
 }

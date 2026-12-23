@@ -233,6 +233,7 @@ Variants {
                     drift: WallpaperWind.drift
                     push: WallpaperWind.push
                     birds: WallpaperWind.birds
+                    beat: WallpaperWind.beat
                     fog: WallpaperWind.fog
                     scene: WallpaperWind.scene
                     leafAmount: WallpaperWind.leaves.amount
