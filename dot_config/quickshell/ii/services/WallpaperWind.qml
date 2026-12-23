@@ -113,16 +113,21 @@ Singleton {
         spring: { amount: 1, color: "#c4ff6b", shade: "#6fb03c" },
         summer: { amount: 1, color: "#74d650", shade: "#357d35" },
         lateSummer: { amount: 1, color: "#b8d44c", shade: "#728a30" },
-        winter: { amount: 1, color: "#dcb98c", shade: "#8f6c50" },
+        amber: { amount: 1, color: "#ffb440", shade: "#a05422" },
+        winter: { amount: 1, color: "#f4f7fc", shade: "#8c95a6" }, // snow white
+        thaw: { amount: 1, color: "#fbf2dd", shade: "#a3967c" },
         pink: { amount: 1, color: "#ffa3c4", shade: "#b8527c" },
         red: { amount: 1, color: "#ff6a3d", shade: "#a82a1e" },
         silver: { amount: 1, color: "#dfe6f0", shade: "#7d8797" }
     })
-    // Day of the year on which each colour is at its peak; blended in between (northern hemisphere)
-    readonly property var seasons: [[20, "winter"], [45, "winter"], [85, "spring"], [165, "summer"], [225, "summer"],
-        [265, "lateSummer"], [300, "gold"], [358, "gold"]]
+    // Day of the year on which each colour is at its peak (northern hemisphere). Neighbours always
+    // differ, so the tree changes a little every day: white on 21 Dec, green on 21 Jun, gold on 17 Oct.
+    readonly property var seasons: [[45, "thaw"], [85, "spring"], [172, "summer"], [240, "lateSummer"],
+        [290, "gold"], [325, "amber"], [355, "winter"]]
     property string previewTreeName: ""
-    readonly property int dayOfYear: Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 0)) / 86400000)
+    property real previewYear: -1 // >= 0 while a sped-up year is playing, in days from today
+    readonly property int dayOfYear: previewYear >= 0 ? (today + Math.floor(previewYear) - 1) % 365 + 1 : today
+    readonly property int today: Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 0)) / 86400000)
     readonly property var leaves: {
         const fixed = trees[previewTreeName] ?? trees[cfg.tree];
         if (fixed) return fixed;
@@ -130,14 +135,25 @@ Singleton {
         for (let k = 0; k < seasons.length - 1; k++)
             if (dayOfYear >= seasons[k][0] && dayOfYear < seasons[k + 1][0]) i = k;
         const from = seasons[i], to = seasons[(i + 1) % seasons.length];
+        // Days since the last peak, over days between the two
         const span = (to[0] - from[0] + 365) % 365;
         const f = Math.min(1, ((dayOfYear - from[0] + 365) % 365) / span);
         const a = trees[from[1]], b = trees[to[1]];
+        const amount = a.amount + (b.amount - a.amount) * f;
+        const w = amount > 0 ? b.amount * f / amount : f; // the clip's own gold (amount 0) adds no colour
         const blend = (x, y) => {
             const p = Qt.color(x), q = Qt.color(y);
-            return Qt.rgba(p.r + (q.r - p.r) * f, p.g + (q.g - p.g) * f, p.b + (q.b - p.b) * f, 1);
+            return Qt.rgba(p.r + (q.r - p.r) * w, p.g + (q.g - p.g) * w, p.b + (q.b - p.b) * w, 1);
         };
-        return { amount: a.amount + (b.amount - a.amount) * f, color: blend(a.color, b.color), shade: blend(a.shade, b.shade) };
+        return { amount: amount, color: blend(a.color, b.color), shade: blend(a.shade, b.shade) };
+    }
+    NumberAnimation {
+        id: yearPreview
+        target: root
+        property: "previewYear"
+        from: 0
+        to: 365
+        onStopped: root.previewYear = -1
     }
     Timer {
         id: treePreviewTimer
@@ -196,6 +212,11 @@ Singleton {
         function previewDay(seconds: int): void {
             root.previewLength = Math.max(5, seconds);
             root.previewDays = 0;
+        }
+        // Plays the leaf colours of the next 365 days in `seconds`, then returns to today
+        function previewYear(seconds: int): void {
+            yearPreview.duration = Math.max(10, seconds) * 1000;
+            yearPreview.restart();
         }
         // Shows one kind of weather for `seconds`, then returns to the real weather
         function previewWeather(name: string, seconds: int): string {

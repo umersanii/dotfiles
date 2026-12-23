@@ -223,7 +223,7 @@ Singleton {
                 property JsonObject animation: JsonObject { // pre-baked animated wallpapers
                     property real speed: 1 // overall pace, 1 = normal
                     property bool weather: true // real wind, rain, snow and clouds
-                    property string tree: "season" // or a fixed colour: gold, spring, summer, lateSummer, winter, pink, red, silver
+                    property string tree: "season" // or a fixed colour: gold, amber, spring, summer, lateSummer, winter, thaw, pink, red, silver
                     property string scene: "meadow" // meadow, lake, giant, island
                     property bool dayNight: true // sun, moon and sky follow the local time; false = always night
                 }
