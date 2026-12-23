@@ -17,6 +17,7 @@ Item {
     property real cloud: 0
     property real slant: 0
     property real drift: 0
+    property real push: 0 // 0..1, strong wind: the crown leans and leaves stream away
     property real scene: 0 // 0 meadow, 1 lake, 2 giant, 3 island
     property real leafAmount: 0
     property color leafColor: "#ffd159"
@@ -93,9 +94,10 @@ Item {
         property real moonPhase: root.moonPhase
         property point pan: root.pan
         property real lean: root.lean
+        property real push: root.push
         property real glyphs: root.meta.glyphs
         property vector2d grid: Qt.vector2d(root.meta.cols, root.meta.rows)
         property vector2d tiles: Qt.vector2d(root.meta.tilesX, root.meta.tilesY)
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-moondrift.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-windswept.frag.qsb")
     }
 }

@@ -55,6 +55,14 @@ Singleton {
     readonly property real base: Math.min(1.1, 0.2 + windKmh * 0.015) * cfg.speed
     readonly property real slant: Math.min(0.8, windKmh * 0.02) // cells sideways per row
 
+    // How hard the wind leans on the tree right now: nothing up to 16 km/h, everything at 60.
+    // Lulls let the tree up again, gusts reach for the measured gust speed.
+    readonly property real push: {
+        const now = windKmh * (0.55 + 0.45 * Math.min(1, gust)) + Math.max(0, wx.gusts - windKmh) * Math.max(0, Math.min(1, gust - 1));
+        const f = Math.max(0, Math.min(1, (now - 16) / 44));
+        return f * f * (3 - 2 * f);
+    }
+
     // WMO weather codes (Open-Meteo)
     readonly property real rain: ({
         51: 0.2, 53: 0.3, 55: 0.4, 56: 0.25, 57: 0.4, 61: 0.45, 63: 0.6, 65: 1, 66: 0.45, 67: 0.8,
@@ -161,7 +169,7 @@ Singleton {
     }
 
     // --- Sun and moon ---
-    property real drift: 0        // how far the clouds have travelled, in cells
+    property real drift: 0        // how far the clouds have travelled, in cells; negative = left, like rain and leaves
     property real previewDays: -1 // >= 0 while a sped-up day is playing
     property real previewLength: 40
     property date now: new Date()
@@ -244,7 +252,7 @@ Singleton {
         }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
+                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
         }
     }
 
@@ -277,7 +285,7 @@ Singleton {
             last = now;
             root.gust += (root.gustTarget - root.gust) * Math.min(1, dt * root.easing);
             root.phase = (root.phase + dt * 20 * root.base * root.gust) % 1e6;
-            root.drift = (root.drift + dt * (0.3 + root.windKmh * 0.05) * (0.6 + 0.4 * root.gust)) % 100000;
+            root.drift = (root.drift - dt * (0.3 + root.windKmh * 0.05) * (0.6 + 0.4 * root.gust)) % 100000;
             if (root.previewDays >= 0) {
                 root.previewDays += dt / root.previewLength;
                 if (root.previewDays >= 1) root.previewDays = -1;
