@@ -57,7 +57,8 @@ Singleton {
 
     // How hard the wind leans on the tree right now: nothing up to 16 km/h, everything at 60.
     // Lulls let the tree up again, gusts reach for the measured gust speed.
-    readonly property real push: {
+    property real push: 0 // follows pushTarget, so a change of weather never snaps the tree upright
+    readonly property real pushTarget: {
         const now = windKmh * (0.55 + 0.45 * Math.min(1, gust)) + Math.max(0, wx.gusts - windKmh) * Math.max(0, Math.min(1, gust - 1));
         const f = Math.max(0, Math.min(1, (now - 16) / 44));
         return f * f * (3 - 2 * f);
@@ -284,6 +285,8 @@ Singleton {
             const dt = last > 0 ? Math.min(0.2, (now - last) / 1000) : 0;
             last = now;
             root.gust += (root.gustTarget - root.gust) * Math.min(1, dt * root.easing);
+            root.push += (root.pushTarget - root.push) * Math.min(1, dt * 1.2);
+            if (root.push < 0.001 && root.pushTarget === 0) root.push = 0;
             root.phase = (root.phase + dt * 20 * root.base * root.gust) % 1e6;
             root.drift = (root.drift - dt * (0.3 + root.windKmh * 0.05) * (0.6 + 0.4 * root.gust)) % 100000;
             if (root.previewDays >= 0) {
