@@ -34,7 +34,9 @@ fi
 source=(image "$img" --prefer saturation)
 [[ "${live:-}" =~ ^[0-9a-fA-F]{6}$ ]] && source=(color hex "#$live")
 
-palette=$(cat "$TEMPLATES/colors.json")
+# Needs the fixed black & white palette there, not a matugen template
+grep -q '{{' "$TEMPLATES/colors.json" 2>/dev/null && exit 0
+palette=$(cat "$TEMPLATES/colors.json") || exit 1
 if [ -f "$img" ] && [ "$(jq -r '.appearance.wallpaperTheming.accentFromWallpaper' "$CONFIG")" != false ]; then
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
     printf '[config]\nversion_check = false\n[templates.p]\ninput_path = "%s"\noutput_path = "%s"\n' \

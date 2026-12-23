@@ -158,6 +158,8 @@ def build_gradient(h, s, v, steps=8):
 
 
 def apply_gradient(colors):
+    if not os.path.exists(CAVA_CONFIG):
+        return
     with open(CAVA_CONFIG) as f:
         cfg = f.read()
     # Remove any existing gradient_color lines
