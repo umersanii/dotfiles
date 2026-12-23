@@ -10,6 +10,7 @@ Item {
     required property var meta
     readonly property bool ready: [glyphImage, colorImage, glowImage, atlasImage].every(i => i.status === Image.Ready)
     property real phase: 0    // position in frames, fractional
+    property real crownMotion: 0.25 // pace of the leaves on the tree, relative to falling ones
     property real fallTime: 0
     property real rain: 0
     property real snow: 0
@@ -66,6 +67,7 @@ Item {
         property var glowSheet: glowImage
         property var atlas: atlasImage
         property real phase: root.phase % root.meta.frames
+        property real crownPhase: (root.phase * root.crownMotion) % root.meta.frames
         property real frames: root.meta.frames
         property real fallTime: root.fallTime
         property real rain: root.rain
@@ -92,6 +94,6 @@ Item {
         property real glyphs: root.meta.glyphs
         property vector2d grid: Qt.vector2d(root.meta.cols, root.meta.rows)
         property vector2d tiles: Qt.vector2d(root.meta.tilesX, root.meta.tilesY)
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-softlight.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-stillcrown.frag.qsb")
     }
 }
