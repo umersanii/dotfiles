@@ -87,17 +87,63 @@ Item {
     }
     property int step: 0
     onFallTimeChanged: {
-        if (scene > 0.5) return; // only the meadow uses it
-        if (step++ % (push > 0.02 ? 2 : 4) === 0) softPicture.scheduleUpdate(); // keeps up with a tree that sways
+        // Keeps up with a swaying tree, and with notes: they fly in time with the music
+        if (step++ % (push > 0.02 || birds > 0 ? 2 : 4) === 0) refresh();
     }
-    onSceneChanged: softPicture.scheduleUpdate()
-    onReadyChanged: softPicture.scheduleUpdate()
+    onSceneChanged: refresh()
+    onReadyChanged: refresh()
+    function refresh() {
+        softPicture.scheduleUpdate(); // only the meadow uses it, elsewhere it is empty
+        smallPicture.scheduleUpdate();
+        brightPicture.scheduleUpdate();
+    }
 
     AsciiScene {
         from: root; glyphSheet: glyphImage; colorSheet: colorImage; glowSheet: glowImage; atlas: atlasImage
+        id: picture
         anchors.fill: parent
         visible: root.ready
         property var soft: softPicture
         fragmentShader: Qt.resolvedUrl("shaders/ascii-featherlight.frag.qsb")
+    }
+
+    // Bloom: the bright parts of a small copy of the picture, blurred and added as light.
+    // Sizes are fixed, so the glow is as wide on every screen, measured in characters.
+    property real bloom: 1
+    ShaderEffectSource {
+        id: smallPicture
+        sourceItem: picture
+        visible: false
+        live: false
+        smooth: true
+        mipmap: true // its surroundings, for the pass below
+        textureSize: Qt.size(640, 400)
+    }
+    ShaderEffect {
+        id: brightPass
+        width: 320
+        height: 200
+        visible: false
+        property var picture: smallPicture
+        property var soft: softPicture
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-bloom-bright.frag.qsb")
+    }
+    ShaderEffectSource {
+        id: brightPicture
+        sourceItem: brightPass
+        visible: false
+        live: false
+        smooth: true
+        mipmap: true // the blur
+        format: ShaderEffectSource.RGBA16F
+        textureSize: Qt.size(320, 200)
+    }
+    ShaderEffect {
+        anchors.fill: parent
+        visible: root.ready && root.bloom > 0
+        property var bright: brightPicture
+        property var soft: softPicture
+        property real strength: root.bloom
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-bloom.frag.qsb")
     }
 }
