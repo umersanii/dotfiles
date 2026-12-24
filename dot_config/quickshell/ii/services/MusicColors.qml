@@ -12,6 +12,7 @@ Singleton {
 
     readonly property bool heard: MprisController.players.some(p => p.isPlaying && isMusic(p))
     property bool playing: false // stays on through the gap between two songs
+    property bool singing: false // the same with a shorter patience, for the birds
     property string key: ""      // "rrggbb", empty without music or with grey art
 
     // Browsers and video players also play videos. Same rules as in cava-colors.py.
@@ -25,10 +26,18 @@ Singleton {
     }
 
     onHeardChanged: {
-        if (heard) playing = true;
-        else gap.restart();
+        if (heard) playing = singing = true;
+        else {
+            gap.restart();
+            breath.restart();
+        }
     }
-    Component.onCompleted: if (heard) playing = true
+    Component.onCompleted: if (heard) playing = singing = true
+    Timer {
+        id: breath
+        interval: 1500
+        onTriggered: if (!root.heard) root.singing = false
+    }
     Timer {
         id: gap
         interval: 8000

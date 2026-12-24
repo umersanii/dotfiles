@@ -177,7 +177,7 @@ Singleton {
         interval: 3000
         running: true
         onTriggered: {
-            if (root.previewDays >= 0) return restart(); // the date is not the real one
+            if (root.previewDays >= 0 || root.wayBack >= 0) return restart(); // the date is not the real one
             Quickshell.execDetached(["bash", Quickshell.shellPath("scripts/colors/wallpaper-accent.sh"), "--tree", root.accentColor]);
         }
     }
@@ -194,8 +194,9 @@ Singleton {
         onTriggered: root.previewTreeName = ""
     }
 
-    // --- Birds: they come with music, and fly on out of the picture when it ends ---
-    property vector3d birds: Qt.vector3d(0, 0, 0)
+    // --- Birds: they come with music and fade away when it stops ---
+    property real birds: 0   // seconds since they came
+    property real chorus: 0  // 0..1, how visible they are
     property bool previewBirds: false
     property real beat: 1000  // seconds since the last beat
     property real lastBeat: 0
@@ -207,8 +208,7 @@ Singleton {
             onRead: root.lastBeat = Date.now()
         }
     }
-    readonly property bool singing: MusicColors.playing || previewBirds
-    onSingingChanged: birds = singing ? Qt.vector3d(birds.x, birds.y, birds.x) : Qt.vector3d(birds.x, birds.x, 1e6)
+    readonly property bool singing: MusicColors.singing || previewBirds
     Timer {
         id: birdPreviewTimer
         onTriggered: root.previewBirds = false
@@ -258,7 +258,24 @@ Singleton {
         repeat: true
         triggeredOnStart: true
         running: root.players > 0 && root.previewDays < 0
-        onTriggered: root.now = new Date()
+        onTriggered: root.catchUp()
+    }
+    // After a pause (lid closed, screen locked, wallpaper covered) the sky moves on to the
+    // present within a few seconds instead of jumping there
+    property real awayFrom: 0
+    property real wayBack: -1 // 0..1 while catching up
+    property real wayLength: 1 // seconds
+    function catchUp() {
+        if (wayBack >= 0) return;
+        const real = Date.now(), day = 86400000;
+        const away = (real - now.getTime()) % day; // whole days are skipped
+        if (Math.abs(away) < 120000) {
+            now = new Date(real);
+            return;
+        }
+        awayFrom = real - away;
+        wayLength = Math.min(9, 3 + Math.abs(away) / 3600000 * 0.6);
+        wayBack = 0;
     }
     IpcHandler {
         target: "wallpaper"
@@ -277,6 +294,11 @@ Singleton {
             root.previewBirds = true;
             birdPreviewTimer.interval = Math.max(5, seconds) * 1000;
             birdPreviewTimer.restart();
+        }
+        // Shows what coming back after `hours` looks like
+        function previewReturn(hours: real): void {
+            root.now = new Date(Date.now() - Math.max(0.1, Math.min(23.9, hours)) * 3600000);
+            root.catchUp();
         }
         // Shows one kind of weather for `seconds`, then returns to the real weather
         function previewWeather(name: string, seconds: int): string {
@@ -304,7 +326,7 @@ Singleton {
         }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds.x, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
+                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds, chorus: root.chorus, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
         }
     }
 
@@ -335,6 +357,11 @@ Singleton {
             const now = Date.now();
             const dt = last > 0 ? Math.min(0.2, (now - last) / 1000) : 0;
             last = now;
+            if (root.wayBack >= 0 && root.previewDays < 0) {
+                const w = Math.min(1, root.wayBack + dt / root.wayLength);
+                root.wayBack = w >= 1 ? -1 : w;
+                root.now = new Date(root.awayFrom + (now - root.awayFrom) * w * w * (3 - 2 * w));
+            }
             root.gust += (root.gustTarget - root.gust) * Math.min(1, dt * root.easing);
             root.push += (root.pushTarget - root.push) * Math.min(1, dt * 1.2);
             if (root.push < 0.001 && root.pushTarget === 0) root.push = 0;
@@ -347,9 +374,8 @@ Singleton {
             }
             root.fallTime = (root.fallTime + dt) % 3600;
             root.beat = Math.min(1000, (now - root.lastBeat) / 1000);
-            if (root.singing || root.birds.x < root.birds.y + 45) // 45 s: the slowest bird is gone
-                root.birds = Qt.vector3d(root.birds.x + dt, root.birds.y, root.birds.z);
-            else if (root.birds.x > 0) root.birds = Qt.vector3d(0, 0, 0);
+            root.chorus = Math.max(0, Math.min(1, root.chorus + (root.singing ? dt : -dt) / 2.5));
+            root.birds = root.chorus > 0 ? root.birds + dt : 0; // the next song starts with an empty sky
         }
     }
 }

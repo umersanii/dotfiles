@@ -154,7 +154,7 @@ Variants {
             // Wallpaper
             StyledImage {
                 id: wallpaper
-                visible: opacity > 0 && !blurLoader.active && !asciiLoader.active && !(animationLoader.item?.ready ?? false)
+                visible: opacity > 0 && !blurLoader.active && !asciiLoader.active && animationLoader.item?.opacity !== 1
                 opacity: (status === Image.Ready && !bgRoot.wallpaperIsVideo) ? 1 : 0
                 cache: false
                 smooth: false
@@ -219,7 +219,8 @@ Variants {
             // Pre-baked ASCII animation shipped next to the wallpaper
             Loader {
                 id: animationLoader
-                active: bgRoot.animationMeta !== null && !bgRoot.wallpaperSafetyTriggered && !blurLoader.active
+                active: bgRoot.animationMeta !== null && !bgRoot.wallpaperSafetyTriggered
+                // Stays loaded under the lock screen, standing still; the lock screen blurs it
                 anchors.fill: wallpaper
                 sourceComponent: AsciiAnimation {
                     directory: bgRoot.animationDir
@@ -233,6 +234,7 @@ Variants {
                     drift: WallpaperWind.drift
                     push: WallpaperWind.push
                     birds: WallpaperWind.birds
+                    chorus: WallpaperWind.chorus
                     beat: WallpaperWind.beat
                     fog: WallpaperWind.fog
                     scene: WallpaperWind.scene
@@ -258,7 +260,10 @@ Variants {
                     Behavior on panY { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
                     pan: Qt.point(panX, panY)
 
-                    readonly property bool playing: ready && bgRoot.visible
+                    opacity: ready ? 1 : 0 // fades in over the still picture
+                    Behavior on opacity { NumberAnimation { duration: 1200; easing.type: Easing.InOutQuad } }
+
+                    readonly property bool playing: ready && bgRoot.visible && !blurLoader.active
                     onPlayingChanged: WallpaperWind.players += playing ? 1 : -1
                     Component.onDestruction: if (playing) WallpaperWind.players -= 1
                 }
@@ -278,7 +283,7 @@ Variants {
                     }
                 }
                 sourceComponent: GaussianBlur {
-                    source: wallpaper
+                    source: animationLoader.item?.ready ? animationLoader : wallpaper
                     radius: GlobalStates.screenLocked ? Config.options.lock.blur.radius : 0
                     samples: radius * 2 + 1
 
