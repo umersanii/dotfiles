@@ -35,7 +35,7 @@ Singleton {
     Component.onCompleted: if (heard) playing = singing = true
     Timer {
         id: breath
-        interval: 1500
+        interval: 700
         onTriggered: if (!root.heard) root.singing = false
     }
     Timer {

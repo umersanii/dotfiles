@@ -27,7 +27,7 @@ Singleton {
         const windows = HyprlandData.windowList ?? []; // both are empty while the shell starts
         return monitors.length > 0 && monitors.every(m => windows.some(w => w.workspace.id === m.activeWorkspace?.id)) === true;
     }
-    readonly property int frameTime: covered ? 100 : 50
+    readonly property int frameTime: covered ? 100 : flee > 0 ? 33 : 50
 
     readonly property var cfg: Config.options.background.animation
     readonly property bool useWeather: cfg.weather
@@ -194,9 +194,9 @@ Singleton {
         onTriggered: root.previewTreeName = ""
     }
 
-    // --- Birds: they come with music and fade away when it stops ---
+    // --- Birds: they come with music and rush off when it stops ---
     property real birds: 0   // seconds since they came
-    property real chorus: 0  // 0..1, how visible they are
+    property real flee: 0    // seconds since the music stopped, while they rush off the screen
     property bool previewBirds: false
     property real beat: 1000  // seconds since the last beat
     property real lastBeat: 0
@@ -326,7 +326,7 @@ Singleton {
         }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds, chorus: root.chorus, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
+                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds, flee: root.flee, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
         }
     }
 
@@ -374,8 +374,10 @@ Singleton {
             }
             root.fallTime = (root.fallTime + dt) % 3600;
             root.beat = Math.min(1000, (now - root.lastBeat) / 1000);
-            root.chorus = Math.max(0, Math.min(1, root.chorus + (root.singing ? dt : -dt) / 2.5));
-            root.birds = root.chorus > 0 ? root.birds + dt : 0; // the next song starts with an empty sky
+            // Once startled they all leave, even if the music comes back; then a new flock may come
+            if (root.birds > 0 && (root.flee > 0 || !root.singing)) root.flee += dt;
+            if (root.flee > 3.4) root.flee = root.birds = 0;
+            else if (root.singing || root.flee > 0) root.birds += dt;
         }
     }
 }

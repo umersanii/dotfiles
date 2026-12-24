@@ -234,7 +234,7 @@ Variants {
                     drift: WallpaperWind.drift
                     push: WallpaperWind.push
                     birds: WallpaperWind.birds
-                    chorus: WallpaperWind.chorus
+                    flee: WallpaperWind.flee
                     beat: WallpaperWind.beat
                     fog: WallpaperWind.fog
                     scene: WallpaperWind.scene
