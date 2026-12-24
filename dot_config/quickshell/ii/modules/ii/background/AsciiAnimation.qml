@@ -64,46 +64,40 @@ Item {
     Sheet { id: glowImage; name: "glow" }
     Sheet { id: atlasImage; name: "atlas"; smooth: true; mipmap: true }
 
-    ShaderEffect {
+    // Rays and the shade inside the crown are blurry anyway. They cost most by far, so they are
+    // drawn at a quarter of the resolution and not on every step, then stretched over the picture.
+    AsciiScene {
+        from: root; glyphSheet: glyphImage; colorSheet: colorImage; glowSheet: glowImage; atlas: atlasImage
+        id: softPass
+        width: parent.width
+        height: parent.height
+        visible: false
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-featherlight-soft.frag.qsb")
+    }
+    ShaderEffectSource {
+        id: softPicture
+        sourceItem: softPass
+        width: parent.width
+        height: parent.height
+        visible: false
+        live: false // each update makes Qt draw the window twice, so not on every step
+        smooth: true
+        format: ShaderEffectSource.RGBA16F
+        textureSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio / 4), Math.ceil(height * Screen.devicePixelRatio / 4))
+    }
+    property int step: 0
+    onFallTimeChanged: {
+        if (scene > 0.5) return; // only the meadow uses it
+        if (step++ % (push > 0.02 ? 2 : 4) === 0) softPicture.scheduleUpdate(); // keeps up with a tree that sways
+    }
+    onSceneChanged: softPicture.scheduleUpdate()
+    onReadyChanged: softPicture.scheduleUpdate()
+
+    AsciiScene {
+        from: root; glyphSheet: glyphImage; colorSheet: colorImage; glowSheet: glowImage; atlas: atlasImage
         anchors.fill: parent
         visible: root.ready
-        property var glyphSheet: glyphImage
-        property var colorSheet: colorImage
-        property var glowSheet: glowImage
-        property var atlas: atlasImage
-        property real phase: root.phase % root.meta.frames
-        property real crownPhase: (root.phase * root.crownMotion) % root.meta.frames
-        property real frames: root.meta.frames
-        property real fallTime: root.fallTime
-        property real rain: root.rain
-        property real snow: root.snow
-        property real cloud: root.cloud
-        property real slant: root.slant
-        property real drift: root.drift
-        property real scene: root.scene
-        property real leafAmount: root.leafAmount
-        property color leafColor: root.leafColor
-        property color leafShade: root.leafShade
-        property real fog: root.fog
-        property real hail: root.hail
-        property real snowCover: root.snowCover
-        property real heat: root.heat
-        property real flash: root.flash
-        property real boltSeed: root.boltSeed
-        property real sunAlt: root.sunAlt
-        property point sun: root.sun
-        property real moonAlt: root.moonAlt
-        property point moon: root.moon
-        property real moonPhase: root.moonPhase
-        property point pan: root.pan
-        property real lean: root.lean
-        property real birds: root.birds
-        property real flee: root.flee
-        property real beat: root.beat
-        property real push: root.push
-        property real glyphs: root.meta.glyphs
-        property vector2d grid: Qt.vector2d(root.meta.cols, root.meta.rows)
-        property vector2d tiles: Qt.vector2d(root.meta.tilesX, root.meta.tilesY)
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-startled.frag.qsb")
+        property var soft: softPicture
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-featherlight.frag.qsb")
     }
 }
