@@ -54,7 +54,7 @@ Item {
 
     component Sheet: Image {
         required property string name
-        source: "file://" + root.directory + "/" + name + ".png"
+        source: "file://" + root.directory + "/" + name + ".png?v=" + (root.meta.version ?? 0) // new sheets get past the image cache
         visible: false
         asynchronous: true
         smooth: false
@@ -104,6 +104,6 @@ Item {
         property real glyphs: root.meta.glyphs
         property vector2d grid: Qt.vector2d(root.meta.cols, root.meta.rows)
         property vector2d tiles: Qt.vector2d(root.meta.tilesX, root.meta.tilesY)
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-choir.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-leaffall.frag.qsb")
     }
 }
