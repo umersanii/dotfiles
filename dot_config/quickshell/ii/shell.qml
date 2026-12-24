@@ -2,6 +2,8 @@
 //@ pragma Env QS_NO_RELOAD_POPUP=1
 //@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
 //@ pragma Env QT_QUICK_FLICKABLE_WHEEL_DECELERATION=10000
+// Draw the shell on the NVIDIA GPU: the animated wallpaper saturates the AMD one. Apps started from the shell do not inherit this.
+//@ pragma Env __NV_PRIME_RENDER_OFFLOAD=1
 
 // Remove two slashes below and adjust the value to change the UI scale
 ////@ pragma Env QT_SCALE_FACTOR=1
