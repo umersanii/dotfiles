@@ -46,7 +46,8 @@ Singleton {
 
     Process {
         running: root.playing
-        command: ["bash", `${Quickshell.env("HOME")}/.config/hypr/hyprland/scripts/music-colors.sh`]
+        // --pdeathsig: ends with the shell, else a leftover keeps the lock and the next run waits forever
+        command: ["setpriv", "--pdeathsig", "TERM", "bash", `${Quickshell.env("HOME")}/.config/hypr/hyprland/scripts/music-colors.sh`]
         stdout: SplitParser {
             onRead: line => {
                 if (/^[0-9a-f]{6}$/i.test(line)) root.key = line === "888888" ? "" : line;
