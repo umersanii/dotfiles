@@ -62,6 +62,7 @@ Singleton {
         cloudy: { code: 2, wind: 12, gusts: 20, cloudCover: 50, temp: 18, snowDepth: 0 },
         overcast: { code: 3, wind: 14, gusts: 24, cloudCover: 100, temp: 14, snowDepth: 0 },
         fog: { code: 45, wind: 3, gusts: 5, cloudCover: 60, temp: 8, snowDepth: 0 },
+        haze: { code: 2, wind: 6, gusts: 9, cloudCover: 45, temp: 16, snowDepth: 0, haze: 3 },
         drizzle: { code: 51, wind: 8, gusts: 14, cloudCover: 90, temp: 14, snowDepth: 0 },
         rain: { code: 63, wind: 18, gusts: 32, cloudCover: 100, temp: 15, snowDepth: 0 },
         storm: { code: 95, wind: 38, gusts: 75, cloudCover: 100, temp: 22, snowDepth: 0 },
@@ -89,17 +90,19 @@ Singleton {
     }
 
     // WMO weather codes (Open-Meteo)
-    readonly property real rain: ({
+    readonly property real rain: code === 95 && wx.dry ? 0 : ({
         51: 0.2, 53: 0.3, 55: 0.4, 56: 0.25, 57: 0.4, 61: 0.45, 63: 0.6, 65: 1, 66: 0.45, 67: 0.8,
         80: 0.45, 81: 0.65, 82: 1, 95: 0.8, 96: 0.8, 99: 1
     })[code] ?? 0
     readonly property real snow: ({ 71: 0.35, 73: 0.6, 75: 1, 77: 0.4, 85: 0.5, 86: 1 })[code] ?? 0
     readonly property real hail: ({ 96: 0.5, 99: 1 })[code] ?? 0
-    readonly property real fog: ({ 45: 0.85, 48: 0.95 })[code] ?? 0
+    // Haze and smoke are thin fog: 0.3 when one can see 5 km, 0.5 at 1 km
+    readonly property real haze: wx.haze >= 0 ? 0.6 * Math.max(0, 1 - wx.haze / 10) : 0
+    readonly property real fog: ({ 45: 0.85, 48: 0.95 })[code] ?? haze
     readonly property bool storm: code >= 95
     readonly property real cloud: {
         if (rain > 0 || snow > 0) return 0.85;
-        if (fog > 0) return 0; // the fog itself hides the sky
+        if (code === 45 || code === 48) return 0; // the fog itself hides the sky
         if (wx.cloudCover >= 0) return wx.cloudCover < 8 ? 0 : 0.1 + 0.65 * wx.cloudCover / 100;
         return code === 1 ? 0.15 : code === 2 ? 0.35 : code === 3 ? 0.75 : 0;
     }

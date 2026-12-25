@@ -252,7 +252,7 @@ Singleton {
         // Forecast from Open-Meteo, reports of the airports around from aviationweather.gov.
         // Neither needs a key; if the reports are missing, the forecast stands alone.
         const box = [lat - 0.5, lon - 0.6, lat + 0.5, lon + 0.6].map(x => x.toFixed(1)).join(",");
-        const command = `jq -nc --slurpfile f <(curl -sf --max-time 8 "https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature,apparent_temperature,relative_humidity_2m,weather_code,windspeed,wind_direction_10m,wind_gusts_10m,is_day,cloud_cover,precipitation,visibility,pressure_msl,uv_index,snow_depth&daily=sunrise,sunset&temperature_unit=celsius&timezone=auto" | jq -c . 2>/dev/null) --slurpfile r <(curl -sf --max-time 8 "https://aviationweather.gov/api/data/metar?bbox=${box}&format=json&hours=2" | jq -c . 2>/dev/null) 'if $f[0] then $f[0] + {reports: ($r[0] // [])} else empty end'`;
+        const command = `jq -nc --slurpfile f <(curl -sf --retry 1 --max-time 8 "https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature,apparent_temperature,relative_humidity_2m,weather_code,windspeed,wind_direction_10m,wind_gusts_10m,is_day,cloud_cover,precipitation,visibility,pressure_msl,uv_index,snow_depth&daily=sunrise,sunset&temperature_unit=celsius&timezone=auto" | jq -c . 2>/dev/null) --slurpfile r <(curl -sf --retry 1 --max-time 8 "https://aviationweather.gov/api/data/metar?bbox=${box}&format=json&hours=2" | jq -c . 2>/dev/null) 'if $f[0] then $f[0] + {reports: ($r[0] // [])} else empty end'`;
         
         fetcher.command[2] = command;
         fetcher.running = true;
