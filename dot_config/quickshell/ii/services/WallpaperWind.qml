@@ -149,13 +149,15 @@ Singleton {
         amber: { amount: 1, color: "#ffb440", shade: "#a05422" },
         winter: { amount: 1, color: "#f4f7fc", shade: "#8c95a6" }, // snow white
         thaw: { amount: 1, color: "#fbf2dd", shade: "#a3967c" },
-        pink: { amount: 1, color: "#ffa3c4", shade: "#b8527c" },
+        pink: { amount: 1, color: "#ffa3c4", shade: "#b8527c" }, // blossom
+        petals: { amount: 1, color: "#fdeef0", shade: "#a8979c" }, // blossom fading; pink straight to green would turn brown
         red: { amount: 1, color: "#ff6a3d", shade: "#a82a1e" },
         silver: { amount: 1, color: "#dfe6f0", shade: "#7d8797" }
     })
     // Day of the year on which each colour is at its peak (northern hemisphere). Neighbours always
-    // differ, so the tree changes a little every day: white on 21 Dec, green on 21 Jun, gold on 17 Oct.
-    readonly property var seasons: [[45, "thaw"], [85, "spring"], [172, "summer"], [240, "lateSummer"],
+    // differ, so the tree changes a little every day: white on 21 Dec, pink on 26 Mar,
+    // green on 21 Jun, gold on 17 Oct.
+    readonly property var seasons: [[45, "thaw"], [85, "pink"], [107, "petals"], [125, "spring"], [172, "summer"], [240, "lateSummer"],
         [290, "gold"], [325, "amber"], [355, "winter"]]
     property string previewTreeName: ""
     property real previewYear: -1 // >= 0 while a sped-up year is playing, in days from today
