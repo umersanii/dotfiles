@@ -1,6 +1,6 @@
 #version 440
 // First half of the bloom: keeps what is bright in a small copy of the finished picture.
-// Compile like ascii-rainfall.frag; ascii-bloom.frag spreads the result.
+// Compile like ascii-splashes.frag; ascii-bloom.frag spreads the result.
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
