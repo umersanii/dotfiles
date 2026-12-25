@@ -17,7 +17,7 @@ Singleton {
 
     property int players: 0       // animations currently on screen
     property real phase: 0        // position in the animation, in frames
-    property real fallTime: 100   // seconds, for rain and snow; not 0, so a still scene has leaves in the air
+    property real fallTime: 0     // seconds, for rain and snow
     property real gust: 0.6       // current multiplier, eases towards gustTarget
     property real gustTarget: 0.6
     property real easing: 0.5     // how quickly the wind changes, per second
@@ -47,10 +47,6 @@ Singleton {
             echo $found`, "bash", Quickshell.processId]
         stdout: StdioCollector { onStreamFinished: root.integrated = text.trim() === "integrated" }
     }
-    // On battery the scene stands still; only the sky, the weather and the leaves are brought up to
-    // date now and then. Birds may leave first, and previews and catching up still move.
-    readonly property bool still: UPower.onBattery && birds === 0 && wayBack < 0 && previewDays < 0 && previewYear < 0
-        && !previewBirds && previewName === "" && previewSceneName === "" && previewTreeName === ""
     // Milliseconds between frames. The scene keeps its pace, it is only drawn less often.
     readonly property int frameTime: UPower.onBattery ? (covered ? 200 : 100)
                                    : covered ? 100
@@ -120,7 +116,7 @@ Singleton {
     Timer {
         interval: 5000
         repeat: true
-        running: root.players > 0 && root.storm && !root.still
+        running: root.players > 0 && root.storm
         onTriggered: {
             root.boltSeed = Math.floor(Math.random() * 900) + 1;
             flashAnim.restart();
@@ -241,7 +237,7 @@ Singleton {
             onRead: root.lastBeat = Date.now()
         }
     }
-    readonly property bool singing: MusicColors.singing && !UPower.onBattery || previewBirds
+    readonly property bool singing: MusicColors.singing || previewBirds
     Timer {
         id: birdPreviewTimer
         onTriggered: root.previewBirds = false
@@ -302,7 +298,6 @@ Singleton {
         if (wayBack >= 0) return;
         const real = Date.now(), day = 86400000;
         const away = (real - now.getTime()) % day; // whole days are skipped
-        if (still && Math.abs(away) < 60000) return; // once a minute is enough
         if (Math.abs(away) < 120000) {
             now = new Date(real);
             return;
@@ -360,7 +355,7 @@ Singleton {
         }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds, flee: root.flee, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, integrated: root.integrated, onBattery: UPower.onBattery, still: root.still, fps: root.still ? 0 : 1000 / root.frameTime });
+                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds, flee: root.flee, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, integrated: root.integrated, onBattery: UPower.onBattery, fps: 1000 / root.frameTime });
         }
     }
 
@@ -378,14 +373,14 @@ Singleton {
         id: gustTimer
         interval: 2000
         repeat: true
-        running: root.players > 0 && !root.still
+        running: root.players > 0
         onTriggered: root.nextGust()
     }
     Timer {
         property real last: 0
         interval: root.frameTime
         repeat: true
-        running: root.players > 0 && !root.still
+        running: root.players > 0
         onRunningChanged: last = 0
         onTriggered: {
             const now = Date.now();

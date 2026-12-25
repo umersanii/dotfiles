@@ -40,40 +40,6 @@ Item {
     property real lean: 0 // -1 moonrise .. 1 moonset: the meadow shifts against the sky
     property point pan: Qt.point(0, 0) // viewpoint, -1..1: near things move more than far ones
 
-    // Standing still: the finished picture is kept, so moving it or drawing something over it
-    // does not compute the scene again
-    property bool still: false
-    layer.enabled: still
-    layer.smooth: true
-    // Light and glow are not renewed step by step then, but shortly after the last change
-    Timer {
-        id: settle
-        property bool again: false
-        interval: 300
-        onTriggered: {
-            root.refresh();
-            again = !again; // twice: the glow is taken from a picture that has the new light
-            if (again) restart();
-        }
-    }
-    function touch() {
-        if (!still) return;
-        settle.again = false;
-        settle.restart();
-    }
-    onStillChanged: touch()
-    onPanChanged: touch()
-    onSunAltChanged: touch()
-    onMoonAltChanged: touch()
-    onRainChanged: touch()
-    onSnowChanged: touch()
-    onCloudChanged: touch()
-    onFogChanged: touch()
-    onHeatChanged: touch()
-    onSnowCoverChanged: touch()
-    onLeafAmountChanged: touch()
-    onLeafColorChanged: touch()
-
     // Weather fades in and out instead of switching
     Behavior on rain { NumberAnimation { duration: 4000 } }
     Behavior on snow { NumberAnimation { duration: 4000 } }
@@ -125,10 +91,7 @@ Item {
         if (step++ % (push > 0.02 || birds > 0 ? 2 : 4) === 0) refresh();
     }
     onSceneChanged: refresh()
-    onReadyChanged: {
-        refresh();
-        touch();
-    }
+    onReadyChanged: refresh()
     function refresh() {
         softPicture.scheduleUpdate(); // only the meadow uses it, elsewhere it is empty
         smallPicture.scheduleUpdate();

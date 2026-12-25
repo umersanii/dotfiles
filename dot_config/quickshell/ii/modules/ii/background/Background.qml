@@ -252,11 +252,10 @@ Variants {
                     moon: Qt.point(WallpaperWind.moon.x, WallpaperWind.moon.y)
                     moonPhase: WallpaperWind.moonPhase
                     lean: WallpaperWind.moon.lean
-                    still: WallpaperWind.still
 
                     // Follows the pointer, and turns a little with the workspace and sidebars
-                    property real panX: still ? 0 : animationLoader.parent.gaze.x * 0.7 + (wallpaper.effectiveValueX - 0.5) * 1.2
-                    property real panY: still ? 0 : animationLoader.parent.gaze.y * 0.7
+                    property real panX: animationLoader.parent.gaze.x * 0.7 + (wallpaper.effectiveValueX - 0.5) * 1.2
+                    property real panY: animationLoader.parent.gaze.y * 0.7
                     Behavior on panX { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
                     Behavior on panY { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
                     pan: Qt.point(panX, panY)
