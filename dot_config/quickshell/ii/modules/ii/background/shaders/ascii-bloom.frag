@@ -1,6 +1,6 @@
 #version 440
 // Second half of the bloom: spreads the bright parts and adds them to the picture as light.
-// Compile like ascii-splashes.frag. The mipmaps of `bright` are the blur: each level is
+// Compile like ascii-cloudbank.frag. The mipmaps of `bright` are the blur: each level is
 // twice as wide as the one before.
 
 layout(location = 0) in vec2 qt_TexCoord0;
