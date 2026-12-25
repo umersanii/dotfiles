@@ -6,6 +6,7 @@ import qs.services
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Services.UPower
 import QtQuick
 
 // Weather, wind, sun and moon for animated ASCII wallpapers. One shared clock, so
@@ -21,13 +22,36 @@ Singleton {
     property real gustTarget: 0.6
     property real easing: 0.5     // how quickly the wind changes, per second
 
-    // Windows on every visible workspace: draw half as often to save power. The scene keeps its pace.
+    // Windows on every visible workspace: draw half as often to save power.
     readonly property bool covered: {
         const monitors = Hyprland.monitors?.values ?? [];
         const windows = HyprlandData.windowList ?? []; // both are empty while the shell starts
         return monitors.length > 0 && monitors.every(m => windows.some(w => w.workspace.id === m.activeWorkspace?.id)) === true;
     }
-    readonly property int frameTime: covered ? 100 : flee > 0 ? 33 : 50
+    // The card this shell draws on. One built into the processor takes about four times as long
+    // per frame as a separate one, and shares its power and memory with everything else.
+    property bool integrated: false
+    Process {
+        running: root.players > 0 // drawing, so the card is in use
+        command: ["bash", "-c", `
+            found=
+            for node in $(readlink /proc/$1/fd/* | grep -o 'renderD[0-9]*' | sort -u); do
+                device=$(readlink -f /sys/class/drm/$node/device)
+                case $(cat $device/vendor) in
+                    0x1002) (( $(cat $device/mem_info_vram_total) > 3 << 30 )) && found=separate ;; # built in: a small share of the RAM
+                    0x8086) [[ $device == */0000:00:02.0 ]] || found=separate ;;
+                    *) found=separate ;;
+                esac
+                found=\${found:-integrated}
+            done
+            echo $found`, "bash", Quickshell.processId]
+        stdout: StdioCollector { onStreamFinished: root.integrated = text.trim() === "integrated" }
+    }
+    // Milliseconds between frames. The scene keeps its pace, it is only drawn less often.
+    readonly property int frameTime: UPower.onBattery ? (covered ? 200 : 100)
+                                   : covered ? 100
+                                   : integrated ? (flee > 0 ? 50 : 67)
+                                   : flee > 0 ? 33 : 50
 
     readonly property var cfg: Config.options.background.animation
     readonly property bool useWeather: cfg.weather
@@ -326,7 +350,7 @@ Singleton {
         }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds, flee: root.flee, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
+                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds, flee: root.flee, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, integrated: root.integrated, onBattery: UPower.onBattery, fps: 1000 / root.frameTime });
         }
     }
 
