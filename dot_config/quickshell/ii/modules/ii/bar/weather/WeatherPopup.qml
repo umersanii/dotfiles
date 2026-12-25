@@ -101,7 +101,13 @@ StyledPopup {
             }
         }
 
-        // Footer: last refresh
+        // Footer: where the numbers come from, last refresh
+        StyledText {
+            Layout.alignment: Qt.AlignHCenter
+            text: Weather.data.source ? Translation.tr("Measured at %1").arg(Weather.data.source) : Translation.tr("Forecast")
+            font.pixelSize: Appearance.font.pixelSize.smaller
+            color: Appearance.colors.colOnSurfaceVariant
+        }
         StyledText {
             Layout.alignment: Qt.AlignHCenter
             text: Translation.tr("Last refresh: %1").arg(Weather.data.lastRefresh)
