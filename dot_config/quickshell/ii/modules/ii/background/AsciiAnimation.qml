@@ -104,7 +104,7 @@ Item {
         anchors.fill: parent
         visible: root.ready
         property var soft: softPicture
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-bluehour.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-rainfall.frag.qsb")
     }
 
     // Bloom: the bright parts of a small copy of the picture, blurred and added as light.

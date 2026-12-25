@@ -1,5 +1,5 @@
 #version 440
-// The blurry parts of the meadow for ascii-bluehour.frag, drawn small and stretched there:
+// The blurry parts of the meadow for ascii-rainfall.frag, drawn small and stretched there:
 // red = light in the air, green = depth inside the tree. Uniforms and helpers are the same in both
 // files; keep them alike.
 //
