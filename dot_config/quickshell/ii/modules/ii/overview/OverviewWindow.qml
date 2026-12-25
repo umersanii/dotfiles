@@ -16,6 +16,7 @@ Item { // Window
     property var monitorData
     property var scale
     property bool restrictToWorkspace: true
+    property bool previewReady: true
     property real widthRatio: {
         if (!widgetMonitor || !monitorData) return 1;
         const widgetWidth = widgetMonitor.transform & 1 ? widgetMonitor.height : widgetMonitor.width;
@@ -94,8 +95,10 @@ Item { // Window
     ScreencopyView {
         id: windowPreview
         anchors.fill: parent
-        captureSource: GlobalStates.overviewOpen ? root.toplevel : null
-        live: true
+        // One snapshot, not live: the shell and Hyprland draw on different GPUs, so every
+        // frame is copied through the CPU, and live previews froze the overview for a second.
+        captureSource: GlobalStates.overviewOpen && root.previewReady ? root.toplevel : null
+        live: false
 
         // Color overlay for interactions
         Rectangle {

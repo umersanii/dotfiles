@@ -64,3 +64,11 @@ hl.config({
     misc = { background_color = "rgba(000000FF)" },
 })
 hl.window_rule({ match = { pin = 1 }, border_color = "rgba(FFFFFFAA) rgba(FFFFFF77)" })
+
+-- ######## Snappier switching ########
+-- Defaults took 0.7 s (workspace slide), 1 s (border) and 0.8 s (dim) to settle
+hl.animation({ leaf = "workspaces", enabled = true, speed = 2.5, bezier = "emphasizedDecel", style = "slide" })
+hl.animation({ leaf = "windowsMove", enabled = true, speed = 2, bezier = "emphasizedDecel", style = "slide" })
+hl.animation({ leaf = "border", enabled = true, speed = 1.5, bezier = "emphasizedDecel" })
+hl.animation({ leaf = "fadeSwitch", enabled = true, speed = 1.5, bezier = "emphasizedDecel" })
+hl.animation({ leaf = "fadeDim", enabled = true, speed = 1.5, bezier = "emphasizedDecel" })

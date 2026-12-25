@@ -47,6 +47,15 @@ Item {
     implicitWidth: overviewBackground.implicitWidth + Appearance.sizes.elevationMargin * 2
     implicitHeight: overviewBackground.implicitHeight + Appearance.sizes.elevationMargin * 2
 
+    // Show the grid first, then snapshot windows one by one so opening never waits for them
+    property int previewsReady: 0
+    Timer {
+        interval: root.previewsReady === 0 ? 120 : 30
+        running: root.previewsReady < windowRepeater.count
+        repeat: true
+        onTriggered: root.previewsReady++
+    }
+
     property Component windowComponent: OverviewWindow {}
     property list<OverviewWindow> windowWidgets: []
     
@@ -194,6 +203,7 @@ Item {
             implicitHeight: workspaceColumnLayout.implicitHeight
 
             Repeater { // Window repeater
+                id: windowRepeater
                 model: ScriptModel {
                     values: {
                         // console.log(JSON.stringify(ToplevelManager.toplevels.values.map(t => t), null, 2))
@@ -208,6 +218,8 @@ Item {
                 delegate: OverviewWindow {
                     id: window
                     required property var modelData
+                    required property int index
+                    previewReady: index < root.previewsReady
                     property int monitorId: windowData?.monitor
                     property var monitor: HyprlandData.monitors.find(m => m.id == monitorId)
                     property var address: `0x${modelData.HyprlandToplevel.address}`
