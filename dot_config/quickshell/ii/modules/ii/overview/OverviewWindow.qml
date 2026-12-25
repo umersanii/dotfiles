@@ -97,8 +97,19 @@ Item { // Window
         anchors.fill: parent
         // One snapshot, not live: the shell and Hyprland draw on different GPUs, so every
         // frame is copied through the CPU, and live previews froze the overview for a second.
-        captureSource: GlobalStates.overviewOpen && root.previewReady ? root.toplevel : null
+        // The last snapshot is kept while closed, so it shows at once and is then refreshed.
+        property bool captured: false
+        captureSource: captured ? root.toplevel : null
         live: false
+        Connections {
+            target: root
+            function onPreviewReadyChanged() {
+                if (!root.previewReady) return;
+                if (windowPreview.captured) windowPreview.captureFrame();
+                else windowPreview.captured = true;
+            }
+        }
+        Component.onCompleted: if (root.previewReady) captured = true
 
         // Color overlay for interactions
         Rectangle {
