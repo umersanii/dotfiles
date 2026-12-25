@@ -20,7 +20,22 @@ Scope {
         id: panelWindow
         readonly property HyprlandMonitor monitor: Hyprland.monitorFor(panelWindow.screen)
         property bool monitorIsFocused: (Hyprland.focusedMonitor?.id == monitor?.id)
-        visible: GlobalStates.overviewOpen
+        // Always mapped (empty and click-through when closed): creating the window took ~300 ms per open.
+        visible: true
+
+        // A mapped window stays on its monitor, so move it to the focused one while closed
+        function followFocusedMonitor() {
+            if (GlobalStates.overviewOpen) return;
+            const target = Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name);
+            if (target && target !== panelWindow.screen) panelWindow.screen = target;
+        }
+        Component.onCompleted: followFocusedMonitor()
+        Connections {
+            target: Hyprland
+            function onFocusedMonitorChanged() {
+                panelWindow.followFocusedMonitor();
+            }
+        }
 
         WlrLayershell.namespace: "quickshell:overview"
         WlrLayershell.layer: WlrLayer.Top
@@ -45,6 +60,7 @@ Scope {
                     searchWidget.disableExpandAnimation();
                     overviewScope.dontAutoCancelSearch = false;
                     GlobalFocusGrab.dismiss();
+                    panelWindow.followFocusedMonitor();
                 } else {
                     if (!overviewScope.dontAutoCancelSearch) {
                         searchWidget.cancelSearch();
@@ -100,7 +116,7 @@ Scope {
             Loader {
                 id: overviewLoader
                 anchors.horizontalCenter: parent.horizontalCenter
-                active: GlobalStates.overviewOpen && (Config?.options.overview.enable ?? true)
+                active: Config?.options.overview.enable ?? true
                 sourceComponent: OverviewWidget {
                     screen: panelWindow.screen
                     visible: (overviewScope.searchingText.trim() == "")

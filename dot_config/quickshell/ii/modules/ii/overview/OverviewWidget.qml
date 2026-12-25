@@ -51,9 +51,15 @@ Item {
     property int previewsReady: 0
     Timer {
         interval: root.previewsReady === 0 ? 120 : 30
-        running: root.previewsReady < windowRepeater.count
+        running: GlobalStates.overviewOpen && root.previewsReady < windowRepeater.count
         repeat: true
         onTriggered: root.previewsReady++
+    }
+    Connections { // The grid outlives closing, so take fresh snapshots next time
+        target: GlobalStates
+        function onOverviewOpenChanged() {
+            if (!GlobalStates.overviewOpen) root.previewsReady = 0;
+        }
     }
 
     property Component windowComponent: OverviewWindow {}
