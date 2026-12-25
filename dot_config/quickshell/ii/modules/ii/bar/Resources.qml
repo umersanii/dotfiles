@@ -68,6 +68,13 @@ MouseArea {
         }
 
         Resource {
+            iconName: "hard_drive"
+            percentage: ResourceUsage.diskUsedPercentage
+            Layout.leftMargin: 3
+            warningThreshold: Config.options.bar.resources.diskWarningThreshold
+        }
+
+        Resource {
             iconName: "cloud_download"
             percentage: Math.min(1, (ResourceUsage.networkDownloadSpeed + ResourceUsage.networkUploadSpeed) / 2 / 12800)
             shown: (ResourceUsage.networkDownloadSpeed > 0 || ResourceUsage.networkUploadSpeed > 0) ||

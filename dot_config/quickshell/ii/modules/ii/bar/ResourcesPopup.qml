@@ -126,6 +126,35 @@ StyledPopup {
             spacing: 8
 
             StyledPopupHeaderRow {
+                icon: "hard_drive"
+                label: Translation.tr("Storage")
+            }
+            Column {
+                spacing: 4
+                StyledPopupValueRow {
+                    icon: "clock_loader_60"
+                    label: Translation.tr("Used:")
+                    value: root.formatKB(ResourceUsage.diskUsed)
+                    valueColor: ResourceUsage.diskUsedPercentage * 100 >= Config.options.bar.resources.diskWarningThreshold ? Appearance.colors.colError : Appearance.colors.colOnSurfaceVariant
+                }
+                StyledPopupValueRow {
+                    icon: "check_circle"
+                    label: Translation.tr("Free:")
+                    value: root.formatKB(ResourceUsage.diskFree)
+                }
+                StyledPopupValueRow {
+                    icon: "empty_dashboard"
+                    label: Translation.tr("Total:")
+                    value: root.formatKB(ResourceUsage.diskTotal)
+                }
+            }
+        }
+
+        Column {
+            anchors.top: parent.top
+            spacing: 8
+
+            StyledPopupHeaderRow {
                 icon: "cloud_download"
                 label: "Network"
             }

@@ -22,6 +22,12 @@ Singleton {
     property real cpuUsage: 0
     property var previousCpuStats
     property real gpuUsage: 0
+
+    // Root filesystem, in KB. Percentage matches df: root-reserved blocks don't count as free.
+    property real diskTotal: 1
+    property real diskUsed: 0
+    property real diskFree: 1
+    property real diskUsedPercentage: diskUsed / Math.max(1, diskUsed + diskFree)
     
     // Network properties
     property real networkDownloadSpeed: 0  // KB/s
@@ -200,6 +206,30 @@ Singleton {
             onStreamFinished: {
                 const val = parseInt(gpuOutput.text.trim(), 10)
                 root.gpuUsage = isNaN(val) ? 0 : Math.min(100, Math.max(0, val)) / 100.0
+            }
+        }
+    }
+
+    // Storage changes slowly, so it is polled once a minute
+    Timer {
+        interval: 60000
+        running: true
+        repeat: true
+        onTriggered: if (!diskProc.running) diskProc.running = true
+    }
+
+    Process {
+        id: diskProc
+        running: true
+        command: ["df", "-k", "--output=size,used,avail", "/"]
+        stdout: StdioCollector {
+            id: diskOutput
+            onStreamFinished: {
+                const values = diskOutput.text.trim().split("\n").pop().trim().split(/\s+/).map(Number)
+                if (values.length !== 3 || values.some(isNaN)) return
+                root.diskTotal = values[0]
+                root.diskUsed = values[1]
+                root.diskFree = values[2]
             }
         }
     }
