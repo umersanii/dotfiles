@@ -225,7 +225,8 @@ Item {
                     id: window
                     required property var modelData
                     required property int index
-                    previewReady: index < root.previewsReady
+                    // A removed delegate gets index -1; capturing its closed window kills the shell
+                    previewReady: index >= 0 && index < root.previewsReady
                     property int monitorId: windowData?.monitor
                     property var monitor: HyprlandData.monitors.find(m => m.id == monitorId)
                     property var address: `0x${modelData.HyprlandToplevel.address}`
