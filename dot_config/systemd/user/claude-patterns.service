@@ -1,0 +1,7 @@
+[Unit]
+Description=Propose global Claude rules from patterns seen across projects
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+ExecStart=%h/.local/bin/claude-md-capture --patterns

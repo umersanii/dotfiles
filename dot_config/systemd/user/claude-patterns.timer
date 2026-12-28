@@ -1,0 +1,10 @@
+[Unit]
+Description=Look for cross-project Claude patterns weekly
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
