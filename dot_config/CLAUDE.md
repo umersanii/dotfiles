@@ -44,7 +44,7 @@ chezmoi edit ~/.config/<path/to/file>
 - **Bar/UI**: Quickshell (QML) — `quickshell/ii/` (main panel), `quickshell/waffle/` (alt panel)
 - **Theme**: Matugen (Material You) — generates colors for GTK, Hyprland, Fuzzel, KDE
 - **Terminal**: Kitty (foot is not installed; use kitty for new terminal windows)
-- **Browser**: Zen, profile `~/.zen/7f4f45n5.Default (release)/`. Theme = `chrome/userChrome.css`, `chrome/userContent.css` and `user.js` (chezmoi-tracked), read only at startup, so fully restart Zen before judging a change. Don't track `zen-themes.json`, `chrome/zen-themes.css` or mod folders: Zen auto-updates them, which makes hourly commit noise.
+- **Browser**: Zen, profile `~/.zen/7f4f45n5.Default (release)/`. Theme = userChrome.css and userContent.css in its chrome folder, plus user.js (all chezmoi-tracked), read only at startup, so fully restart Zen before judging a change. Don't track the zen-themes files or mod folders: Zen auto-updates them, which makes hourly commit noise.
 - **Wallpapers**: `~/random.random()/wp/` (literal folder name with parentheses, so quote the path); switched by `quickshell/ii/scripts/colors/switchwall.sh`
 - **Lock screen**: Quickshell's lock, triggered with `hyprctl dispatch 'hl.dsp.global("quickshell:lock")'`; `hyprlock` is the fallback if it dies
 - **Prompt**: Starship
