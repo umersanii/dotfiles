@@ -44,6 +44,9 @@ chezmoi edit ~/.config/<path/to/file>
 - **Bar/UI**: Quickshell (QML) — `quickshell/ii/` (main panel), `quickshell/waffle/` (alt panel)
 - **Theme**: Matugen (Material You) — generates colors for GTK, Hyprland, Fuzzel, KDE
 - **Terminal**: Kitty (foot is not installed; use kitty for new terminal windows)
+- **Browser**: Zen, profile `~/.zen/7f4f45n5.Default (release)/`. Theme = `chrome/userChrome.css`, `chrome/userContent.css` and `user.js` (chezmoi-tracked), read only at startup, so fully restart Zen before judging a change. Don't track `zen-themes.json`, `chrome/zen-themes.css` or mod folders: Zen auto-updates them, which makes hourly commit noise.
+- **Wallpapers**: `~/random.random()/wp/` (literal folder name with parentheses, so quote the path); switched by `quickshell/ii/scripts/colors/switchwall.sh`
+- **Lock screen**: Quickshell's lock, triggered with `hyprctl dispatch 'hl.dsp.global("quickshell:lock")'`; `hyprlock` is the fallback if it dies
 - **Prompt**: Starship
 
 ## Editing Workflow
@@ -64,18 +67,18 @@ When editing configs directly in `~/.config/`, run `chezmoi re-add <file>` after
 
 The rice is **monochrome: the UI is black & white; color comes only from content or errors.** Check every visual change against this.
 
-- **Allowed color**: content-derived accents (muser album-art accent via `cava-colors.py`, wallpaper/media itself) and error/destructive states (red `#ff5555`). Nothing else gets hue.
+- **Allowed color**: content-derived accents (muser album-art accent via `cava-colors.py`, wallpaper/media itself), matugen accent roles derived from the current wallpaper (permanent; accents only, panels stay `#0f0f0f`/black), and error/destructive states (red `#ff5555`). Nothing else gets hue.
 - **Hierarchy by brightness, not hue**: most important = white, secondary = mid-grey `#8a8a8a`, tertiary = dark `#262626`. Use exact hex values, never named colors (`green`, `cyan`) that resolve through a terminal palette.
 - **Single source of truth per surface**: hardcoded B&W overrides win; matugen must not also generate for that surface (e.g. `enableQtApps: false` in `illogical-impulse/config.json` because Qt uses the hand-made `~/.local/share/color-schemes/BlackWhite.colors`).
-- **Consistency checklist** when touching theming: GTK3/4 (`adw-gtk3-dark` + B&W `gtk.css`), Qt/KDE (`BlackWhite` scheme in `kdeglobals`), Hyprland borders (`hypr/custom/colors-override.conf`), Fuzzel, Starship, cursor (Bibata-Modern-Classic 24 via `XCURSOR_*` in `hypr/custom/env.conf` + `~/.icons/default`), icons (Tela-circle-black), Yazi (`yazi/theme.toml`).
-- **Readability over effects**: windows stay opaque (`custom/general.conf`); focus is shown by `dim_inactive`, not transparency.
+- **Consistency checklist** when touching theming: GTK3/4 (`adw-gtk3-dark` + B&W `gtk.css`), Qt/KDE (`BlackWhite` scheme in `kdeglobals`), Hyprland borders (`hypr/custom/general.lua`), Fuzzel, Starship, cursor (Bibata-Modern-Classic 24 via `XCURSOR_*` in `hypr/custom/env.lua` + `~/.icons/default`), icons (Tela-circle-black), Yazi (`yazi/theme.toml`).
+- **Readability over effects**: windows stay opaque (`hypr/custom/general.lua`); focus is shown by `dim_inactive`, not transparency.
 - **Shape & motion**: rounding 18 / `rounding_power 2.4`, Material 3 expressive curves, exits faster than entrances. Keep new surfaces in line.
 - **Kitty is out of scope** for theme changes unless explicitly asked.
 
 ## Known Issues & Fixes
 
 ### External monitor shows black screen after switching from mirror to extended
-When changing `hypr/monitors.conf` from mirror mode to extended, Quickshell won't spawn background/bar layers on the new monitor even after `hyprctl reload` or restarting Quickshell. This is because Wayland clients need a `wl_output` announcement event, which only happens on a physical hotplug.
+When changing `hypr/monitors.lua` from mirror mode to extended, Quickshell won't spawn background/bar layers on the new monitor even after `hyprctl reload` or restarting Quickshell. This is because Wayland clients need a `wl_output` announcement event, which only happens on a physical hotplug.
 
 **Fix**: Unplug and replug the HDMI cable after applying the config change.
 
@@ -86,4 +89,16 @@ Lutris keeps each game's config in memory and writes it back over the YAML in `~
 With Wine version set to `GE-Proton` (latest), umu checks GitHub on each launch and downloads any newer GE-Proton (~500 MB) first. Pin a specific installed version in Lutris → Configure → Runner options → Wine version.
 
 ### Proton VPN `connect` fails with `401 Invalid access token`
-The CLI login session expired. Fix: `protonvpn signout`, then `protonvpn signin <proton_username>` (password and 2FA are interactive, so the user runs it). `protonvpn connect` picks the fastest server; `--country XX` chooses one.
+The CLI login session expired. Fix: `protonvpn signout`, then `protonvpn signin <proton_username>` (password and 2FA are interactive, so the user runs it). `protonvpn connect` picks the server. The free plan can't choose a location: `--country XX` and named servers such as `'RO-FREE#17'` are refused.
+
+### Lutris crashes under Miniconda's Python
+Miniconda's Python comes first on PATH and Lutris crashes under it. Use `/usr/bin/python3 /usr/bin/lutris`, and `/usr/bin/python3 -c 'import lutris'` for its API.
+
+### Adding a portable game to Lutris
+No installer needed. Back up `~/.local/share/lutris/pga.db` with `sqlite3 .backup`, add a `games` row there and a config YAML in `~/.local/share/lutris/games/`, and give each game its own Wine prefix at `~/Games/<slug>`. Native Linux builds use the Linux runner. The entry appears only after restarting Lutris.
+
+### Kernel update removes the running kernel's modules
+Upgrading `linux` or `linux-lts` deletes `/usr/lib/modules/<running-version>`, so drivers not yet loaded (e.g. `snd-usb-audio`) can't load until a reboot. Reboot after any such update.
+
+### JieLi USB headset missing after boot
+If plugged in during boot, the kernel logs `cannot request logical cluster ID (err: -32)` and no headset sink appears. Unplug it, wait about 5 seconds, and plug it back in.
