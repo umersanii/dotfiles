@@ -132,7 +132,7 @@ Item {
         property var letters: letterImage
         wordNow: root.wordsReady ? root.wordNow : -1
         wordOld: root.wordsReady ? root.wordOld : -1
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-songlines.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-moonlit.frag.qsb")
     }
 
     // Bloom: the bright parts of a small copy of the picture, blurred and added as light.
