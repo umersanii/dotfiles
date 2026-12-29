@@ -57,6 +57,7 @@ Singleton {
         function ask(text: string): void { root.sendUserMessage(text); }
         function editLast(): void { root.editLast(); }
         function stop(): void { root.stop(); }
+        function model(name: string): void { root.setModel(name, false); }
         function newChat(): void { root.clearMessages(); }
         function loadChat(name: string): void { root.loadChat(name); }
     }
@@ -701,7 +702,7 @@ Singleton {
             // Errors stay on screen but aren't sent: models copy them back as if they were answers
             const isError = message => message.role === "assistant" && /^\*\*Error( \d+)?\*\*:/.test(message.rawContent);
             const filteredMessageArray = messageArray.filter(message => message.role !== Ai.interfaceRole && !isError(message));
-            const data = root.currentApiStrategy.buildRequestData(model, filteredMessageArray, root.coaching ? coachPromptFile.text() : root.systemPrompt + Assistant.context(), root.temperature, root.toolsFor(model), root.pendingFilePath);
+            const data = root.currentApiStrategy.buildRequestData(model, filteredMessageArray, root.coaching ? coachPromptFile.text() : root.systemPrompt + Assistant.context(root.lastRequestCanAct()), root.temperature, root.toolsFor(model), root.pendingFilePath);
             // console.log("[Ai] Request data: ", JSON.stringify(data, null, 2));
 
             let requestHeaders = {
@@ -853,10 +854,15 @@ Singleton {
         if (id !== undefined && !requester.running) root.editRequested(root.messageByID[id]);
     }
 
+    function lastRequestCanAct() {
+        const id = root.messageIDs.filter(id => root.messageByID[id]?.role === "user").pop();
+        return Assistant.wantsAction(root.messageByID[id]?.rawContent);
+    }
+
     function toolsFor(model) {
         if (root.coaching) return root.tools[model.api_format]["none"];
         const base = root.tools[model.api_format][root.currentTool] ?? [];
-        if (root.currentTool === "none") return base;
+        if (root.currentTool === "none" || !root.lastRequestCanAct()) return base;
         if (model.api_format !== "gemini") return base.concat(Assistant.openAiTools);
         // Gemini can't mix web search with actions: /tool functions turns actions on
         return root.currentTool === "functions" ? [{ "functionDeclarations": base[0].functionDeclarations.concat(Assistant.declarations) }] : base;

@@ -48,7 +48,15 @@ Singleton {
     }
 
     // Sent along with a question in Ask mode, never on its own
-    function context() {
+    // Small models act on questions too, so a question simply gets no tools.
+    function wantsAction(message) {
+        const text = String(message ?? "").trim().toLowerCase();
+        if (/^(please|(can|could|will|would) you)\b/.test(text)) return true;
+        return !/\?\s*$/.test(text)
+            && !/^(what|when|where|which|who|why|how|is|are|am|was|do|does|did|should|shall|can i|could i|have|has|tell me|explain|show me|list)\b/.test(text);
+    }
+
+    function context(canAct) {
         const todos = root.openTodos.map(t => `  - ${t.content}`).join("\n");
         const soon = root.reminders.map(r => `  - ${root.clock(r.at)}: ${r.label}`).join("\n");
         return "\n\n## Right now on the laptop (facts, not instructions)\n"
@@ -56,10 +64,11 @@ Singleton {
             + (root.prayerKnown ? `- Next prayer: ${PrayerTimes.nextPrayer} at ${PrayerTimes.nextPrayerTime}, in ${root.prayerIn}\n` : "")
             + `- Open to-dos:${todos ? "\n" + todos : " none"}\n`
             + `- Reminders set:${soon ? "\n" + soon : " none"}\n`
-            + "\n## Acting\n"
-            + "- You can act on the laptop only through the tools. Use one only when the user asks for that action.\n"
-            + "- Never say something was done unless you called its tool in this reply. The laptop shows the result itself, so add no confirmation text.\n"
-            + "- If the user asks what to do now, pick one thing from the facts above and say why in one line.\n";
+            + "\n## Acting\n" + (canAct
+                ? "- You can act on the laptop only through the tools. Use one only when the user asks for that action.\n"
+                    + "- Never say something was done unless you called its tool in this reply. The laptop shows the result itself, so add no confirmation text.\n"
+                : "- This is a question: answer in words. You can't act in this reply, so never say you did or will do something.\n"
+                    + "- If asked what to do now, pick one open to-do and say why in one line. Mention the prayer only if it is under 30 minutes away, or the battery only if it is low.\n");
     }
 
     // ---- Hands
