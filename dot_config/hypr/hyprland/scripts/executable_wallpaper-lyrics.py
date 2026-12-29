@@ -15,7 +15,7 @@ Prints one JSON object per line:
   {"sung": [A, B]}  the word from A to B (0..1 in reading order) is sung now
 
 Songs played in Metrolist use the lyrics it has saved, if they are timed; its database is only read.
-It saves them when its lyrics view is opened. Everything else comes from lrclib.net: title and
+It saves them when its lyrics view is opened. Times of the same song at another speed are stretched. Everything else comes from lrclib.net: title and
 artist of the song are sent there. Songs and letters are kept in ~/.cache/ascii-lyrics.
 """
 import collections, hashlib, json, os, re, sqlite3, subprocess, sys, tempfile, threading, time, unicodedata
@@ -526,6 +526,38 @@ def saved(title, seconds):
     return None
 
 
+def relative(title, artist, seconds):
+    """Lines of the same song at another speed that Metrolist has timed, such as "x (slowed)" for "x"."""
+    def kind(title):
+        t = unicodedata.normalize("NFKC", title).lower()
+        t = re.sub(r"\b(super|ultra|extra|slightly|slowed|sped|speed|up|down|reverb|nightcore|daycore|version|to perfection|and)\b", " ", t)
+        return " ".join(sorted(re.findall(r"\w+", t)))  # a remix or live version keeps its own words
+
+    people = lambda names: {n.strip().lower() for n in re.split(r"[,&]", names or "") if n.strip()}
+    if not kind(title) or not seconds:
+        return None
+    try:
+        db = sqlite3.connect(f"file:{METROLIST}?mode=ro", uri=True, timeout=1)
+        try:
+            others = db.execute("SELECT s.title, s.duration, (SELECT group_concat(a.name, ', ') FROM song_artist_map x JOIN artist a ON a.id = x.artistId"
+                                " WHERE x.songId = s.id) FROM song s JOIN lyrics l ON l.id = s.id WHERE s.duration > 0").fetchall()
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return None
+    fits = []
+    for name, length, by in others:
+        ratio = seconds / length
+        if name != title and kind(name) == kind(title) and people(by) & people(artist) and .5 <= ratio <= 2:
+            has = saved(name, length)
+            if has and has[1]:
+                fits.append((abs(ratio - 1), ratio, has[0]))
+    if not fits:
+        return None
+    _, k, lines = min(fits, key=lambda f: f[0])
+    return [(t * k, x, e and e * k, w and [n * k for n in w]) for t, x, e, w in lines]
+
+
 def song(title, artist, seconds, own=None):
     """Lines and sheet of a song: {"times": [...], "tiles": [...], "sheet":, "size":}, or None."""
     if own and own[1]:
@@ -539,8 +571,9 @@ def song(title, artist, seconds, own=None):
         try:
             lines = fetch(title, artist, seconds) or []
         except ConnectionError:
-            if own:
-                return draw(own[0])
+            near = own[0] if own else relative(title, artist, seconds)
+            if near:
+                return draw(near)
             raise
         CACHE.mkdir(parents=True, exist_ok=True)
         name.write_text(json.dumps(lines, ensure_ascii=False))
@@ -550,6 +583,9 @@ def song(title, artist, seconds, own=None):
         last = lambda l: max((x[0] for x in l if x[1]), default=0)
         if not lines or abs(last(own[0]) / max(1, last(lines)) - 1) < .04:
             return draw(own[0])
+    if not lines:
+        lines = relative(title, artist, seconds)
+        return draw(lines) if lines else None
     return draw([(t, x, None, None) for t, x in lines])
 
 
