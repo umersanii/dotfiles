@@ -48,10 +48,10 @@ Singleton {
         stdout: StdioCollector { onStreamFinished: root.integrated = text.trim() === "integrated" }
     }
     // Milliseconds between frames. The scene keeps its pace, it is only drawn less often.
-    readonly property int frameTime: UPower.onBattery ? (covered ? 200 : 100)
+    readonly property int frameTime: UPower.onBattery ? (covered ? 200 : writing ? 67 : 100)
                                    : covered ? 100
-                                   : integrated ? (flee > 0 ? 50 : 67)
-                                   : flee > 0 ? 33 : 50
+                                   : integrated ? (flee > 0 || writing ? 50 : 67)
+                                   : flee > 0 || writing ? 33 : 50
 
     readonly property var cfg: Config.options.background.animation
     readonly property bool useWeather: cfg.weather
@@ -223,14 +223,72 @@ Singleton {
         onTriggered: root.previewTreeName = ""
     }
 
-    // --- Birds: they come with music and rush off when it stops ---
+    // --- Words of the song, written in the sky while they are sung ---
+    property string lyrics: "" // "searching", "found", "none", or empty without music
+    property string wordSheet: ""
+    property point wordTiles: Qt.point(1, 1)
+    property int wordNow: -1
+    property real wordAge: 0
+    property int wordOld: -1
+    property real wordGone: 0
+    property var nextSheet: null // waits until the last words of the song before are gone
+    property int nextWord: -1
+    property string previewText: ""
+    readonly property bool writing: wordOld >= 0 || (wordNow >= 0 && wordAge < 1)
+    property string singer: "" // the player, kept through a short break
+    readonly property string heard: MusicColors.player
+    onHeardChanged: if (heard) singer = heard
+    Component.onCompleted: if (heard) singer = heard
+    readonly property string lyricsFor: previewText ? "--text" : cfg.lyrics && MusicColors.singing && players > 0 ? singer : ""
+    onLyricsForChanged: {
+        lyrics = lyricsFor ? "searching" : "";
+        nextSheet = null;
+        write(-1);
+    }
+    Variants {
+        model: root.lyricsFor ? [root.lyricsFor] : []
+        Process {
+            required property string modelData
+            running: true
+            command: ["setpriv", "--pdeathsig", "TERM", "python3", `${Quickshell.env("HOME")}/.config/hypr/hyprland/scripts/wallpaper-lyrics.py`, modelData]
+                .concat(modelData === "--text" ? [root.previewText] : [])
+            stdout: SplitParser {
+                onRead: line => {
+                    const news = JSON.parse(line);
+                    if (news.state) root.lyrics = news.state;
+                    if (news.sheet) root.nextSheet = news;
+                    if (news.line === undefined) return;
+                    if (root.nextSheet) root.nextWord = news.line;
+                    else root.write(news.line);
+                }
+            }
+            onExited: code => {
+                if (code !== 0 && root.lyrics === "searching") root.lyrics = "none";
+            }
+        }
+    }
+    function write(tile: int): void {
+        nextWord = -1;
+        if (wordNow >= 0) {
+            wordOld = wordNow;
+            wordGone = 0;
+        }
+        wordNow = tile;
+        wordAge = wordOld >= 0 ? -0.15 : 0; // the words before let go first
+    }
+    Timer {
+        id: textPreviewTimer
+        onTriggered: root.previewText = ""
+    }
+
+    // --- Birds: they come with music that has no words, and rush off when it stops ---
     property real birds: 0   // seconds since they came
     property real flee: 0    // seconds since the music stopped, while they rush off the screen
     property bool previewBirds: false
     property real beat: 1000  // seconds since the last beat
     property real lastBeat: 0
-    Process { // listens for the beat, only while there are birds to see
-        running: root.singing && root.players > 0 && !root.covered
+    Process { // listens for the beat, only while there are words or birds to move with it
+        running: root.singing && (root.lyrics === "found" || root.flock) && root.players > 0 && !root.covered
         environment: ({ OMP_NUM_THREADS: "1", OPENBLAS_NUM_THREADS: "1" })
         command: ["setpriv", "--pdeathsig", "TERM", "python3", `${Quickshell.env("HOME")}/.config/hypr/hyprland/scripts/music-beats.py`]
         stdout: SplitParser {
@@ -238,6 +296,7 @@ Singleton {
         }
     }
     readonly property bool singing: MusicColors.singing || previewBirds
+    readonly property bool flock: previewBirds || (cfg.birds && singing && !previewText && (!cfg.lyrics || lyrics === "none"))
     Timer {
         id: birdPreviewTimer
         onTriggered: root.previewBirds = false
@@ -324,6 +383,13 @@ Singleton {
             birdPreviewTimer.interval = Math.max(5, seconds) * 1000;
             birdPreviewTimer.restart();
         }
+        // Writes a text in the sky for `seconds`, as the words of a song
+        function previewLyrics(text: string, seconds: int): void {
+            root.previewText = "";
+            root.previewText = text;
+            textPreviewTimer.interval = Math.max(5, seconds) * 1000;
+            textPreviewTimer.restart();
+        }
         // Shows what coming back after `hours` looks like
         function previewReturn(hours: real): void {
             root.now = new Date(Date.now() - Math.max(0.1, Math.min(23.9, hours)) * 3600000);
@@ -355,7 +421,7 @@ Singleton {
         }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds, flee: root.flee, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, integrated: root.integrated, onBattery: UPower.onBattery, fps: 1000 / root.frameTime });
+                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, lyrics: root.lyrics, singer: root.singer, word: root.wordNow, wordAge: root.wordAge, birds: root.birds, flee: root.flee, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, integrated: root.integrated, onBattery: UPower.onBattery, fps: 1000 / root.frameTime });
         }
     }
 
@@ -404,9 +470,18 @@ Singleton {
             root.fallTime = (root.fallTime + dt) % 3600;
             root.beat = Math.min(1000, (now - root.lastBeat) / 1000);
             // Once startled they all leave, even if the music comes back; then a new flock may come
-            if (root.birds > 0 && (root.flee > 0 || !root.singing)) root.flee += dt;
+            if (root.birds > 0 && (root.flee > 0 || !root.flock)) root.flee += dt;
             if (root.flee > 3.4) root.flee = root.birds = 0;
-            else if (root.singing || root.flee > 0) root.birds += dt;
+            else if (root.flock || root.flee > 0) root.birds += dt;
+            if (root.wordNow >= 0) root.wordAge += dt;
+            if (root.wordOld >= 0 && (root.wordGone += dt) > 1.7) root.wordOld = -1;
+            if (root.nextSheet && root.wordNow < 0 && root.wordOld < 0) {
+                const next = root.nextWord;
+                root.wordSheet = root.nextSheet.sheet;
+                root.wordTiles = Qt.point(root.nextSheet.tiles[0], root.nextSheet.tiles[1]);
+                root.nextSheet = null;
+                root.write(next);
+            }
         }
     }
 }

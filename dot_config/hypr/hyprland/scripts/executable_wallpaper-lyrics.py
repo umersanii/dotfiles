@@ -1,0 +1,510 @@
+#!/usr/bin/env python3
+"""
+wallpaper-lyrics: timed lyrics for the ASCII wallpaper, drawn as big letters made of characters.
+Used by quickshell (services/WallpaperWind.qml) while music plays.
+
+  wallpaper-lyrics.py PLAYER        follow a player (a name playerctl knows)
+  wallpaper-lyrics.py --text "..."  show one line, for a preview
+  wallpaper-lyrics.py --alphabet    shape the common letters ahead, so the first song starts at once
+  wallpaper-lyrics.py --atlas FILE  write the characters the letters are made of, for the shader
+
+Prints one JSON object per line:
+  {"state": "searching" | "none"}
+  {"state": "found", "sheet": FILE, "tiles": [ACROSS, DOWN]}
+  {"line": N}     tile N of the sheet starts now; -1 = nothing to show
+
+Lyrics come from lrclib.net: title and artist of the song are sent there. Songs and letters are
+kept in ~/.cache/ascii-lyrics.
+"""
+import collections, hashlib, json, os, re, subprocess, sys, tempfile, threading, time, unicodedata
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "ascii-lyrics"
+LOOKS = 1                    # raise when letters are shaped differently: old ones are then made anew
+COLS, ROWS = 240, 34         # part of the wallpaper's grid that holds words: the sky
+ACROSS = 2                   # tiles side by side in a sheet
+W, H = 16, 24                # working pixels per character
+LEAD = 0.35                  # seconds a line starts early, so it stands when it is sung
+
+EDGE = "/\\|_-=.~,:;'\"`()[]<>LJTY7VvoxiljrdbqpPFdg^+*"
+DENSE = "8#%X0"
+CHARS = "".join(dict.fromkeys(EDGE + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&?!"))
+INDEX = {c: i for i, c in enumerate(CHARS)}
+# Heights in rows: capitals, small letters, below the line; columns between letters and words
+SIZES = [(11, 8, 3, 3, 4), (9, 7, 3, 2, 4), (7, 5, 2, 2, 3), (6, 4, 2, 1, 3)]
+JOINED = re.compile("[\u0590-\u08ff\u0900-\u0dff\u0e00-\u0eff\u3040-\u9fff\uac00-\ud7af\ufb50-\ufdff\ufe70-\ufeff]")
+
+
+def say(**what):
+    print(json.dumps(what), flush=True)
+
+
+def font_file(pattern):
+    return subprocess.run(["fc-match", "-f", "%{file}", pattern], capture_output=True, text=True).stdout
+
+
+def blur(a, sy, sx=None):
+    for axis, s in ((0, sy), (1, sx or sy)):
+        n = int(4 * s + .5)
+        k = np.exp(-.5 * (np.arange(-n, n + 1) / s) ** 2)
+        a = np.apply_along_axis(np.convolve, axis, a, k / k.sum(), "same") if min(a.shape) > 2 * n else \
+            np.apply_along_axis(lambda v: np.convolve(np.pad(v, n), k / k.sum(), "valid"), axis, a)
+    return a
+
+
+def character(c, w=W, h=H):
+    s = 4
+    f = ImageFont.truetype(font_file("Liberation Mono:bold"), int(w * s / .6))
+    im = Image.new("L", (w * s, h * s))
+    up, down = f.getmetrics()
+    ImageDraw.Draw(im).text(((w * s - f.getlength(c)) / 2, (h * s - up - down) / 2), c, font=f, fill=255)
+    return np.asarray(im.resize((w, h), Image.BOX), float) / 255
+
+
+def write_atlas(name):
+    im = Image.new("L", (32 * len(CHARS), 48))
+    for i, c in enumerate(CHARS):
+        im.paste(Image.fromarray((np.clip(character(c, 32, 48) * 1.1, 0, 1) * 255).astype("uint8")), (32 * i, 0))
+    im.save(name)
+
+
+class Shapes:
+    """Picks, for every cell of a drawing, the character that looks most like it."""
+
+    def __init__(self):
+        soft = lambda g: blur(np.pad(g, 6), 2.0)[6:-6, 6:-6].ravel()
+        self.soft, self.chars = soft, "".join(dict.fromkeys(EDGE + DENSE))
+        self.g = np.array([soft(character(c)) for c in self.chars])
+        self.top = self.g.max()
+
+    def ink(self, cover, fill):
+        """Rows of text; `fill` stands in cells that are full, None = a mix of dense characters."""
+        rows, cols = cover.shape[0] // H, cover.shape[1] // W
+        cells = cover.reshape(rows, H, cols, W).transpose(0, 2, 1, 3)
+        mean, out = cells.mean((2, 3)), []
+        for r in range(rows):
+            line = ""
+            for c in range(cols):
+                if mean[r, c] < .24:
+                    line += " "
+                elif mean[r, c] > .72:
+                    line += fill or DENSE[(r * 7 + c * 3 + r * c) % len(DENSE)]
+                else:
+                    want = self.soft(cells[r, c]) * self.top * .95
+                    line += self.chars[int(((self.g - want) ** 2).sum(1).argmin())]
+            out.append(line)
+        return out
+
+
+class Face:
+    """Letters of one size. Each is stretched and nudged a little until its strokes fill whole cells."""
+    shapes = None
+
+    def __init__(self, size):
+        self.size = size
+        self.rows, self.small, self.below, self.gap, self.space = SIZES[size]
+        self.above = max(3, int(np.ceil(self.rows * .35)))  # rows over the capitals, for accents
+        self.file = CACHE / f"letters-{LOOKS}-{size}.json"
+        try:
+            self.known = json.loads(self.file.read_text())
+        except (OSError, ValueError):
+            self.known = {}
+        self.font, self.new = None, False
+
+    def save(self):
+        if self.new:
+            CACHE.mkdir(parents=True, exist_ok=True)
+            part = self.file.with_suffix(f".{os.getpid()}")
+            part.write_text(json.dumps(self.known, ensure_ascii=False))
+            part.replace(self.file)
+            self.new = False
+
+    def letter(self, c):
+        if c not in self.known:
+            self.known[c] = self.shape(c)
+            self.new = True
+        return self.known[c]
+
+    def mark(self, c):
+        big, base, wide = self.rows > 8, self.above + self.rows, 3 if self.rows > 8 else 2
+        m = [[" "] * (wide + (0 if c in "',.’‘`" else 2 if c == "-" else 4)) for _ in range(base + self.below)]
+        if c in "-–—":
+            rows = [base - 1 - self.small // 2]
+        elif c in ",.":
+            rows = [base - 2, base - 1] if big else [base - 1]
+        else:
+            rows = [self.above, self.above + 1] if self.rows > 6 else [self.above]
+        for r in rows:
+            m[r] = ["8"] * len(m[r])
+        if c == ",":
+            m[base][:-1] = ["8"] * (len(m[base]) - 1)
+        return ["".join(r) for r in m]
+
+    def shape(self, c):
+        if c in "-–—'’‘`,.":
+            return self.mark(c)
+        if not self.font:
+            self.font = ImageFont.truetype(font_file("Google Sans Flex:bold"), 400)
+            try:
+                self.font.set_variation_by_axes([{"Weight": 640}.get(a["name"].decode() if isinstance(a["name"], bytes) else a["name"], a["default"])
+                                                 for a in self.font.get_variation_axes()])
+            except OSError:
+                pass  # another font took its place, with a fixed weight
+            box = lambda x: self.font.getbbox(x, anchor="ls")
+            self.cap, self.xh, self.deep = -box("H")[1], -box("x")[1], box("p")[3]
+            # round letters reach a little over the lines
+            self.under, self.over, self.top = max(0, box("o")[3]), max(0, -box("o")[1] - self.xh), max(0, -box("O")[1] - self.cap)
+        if Face.shapes is None:
+            Face.shapes = Shapes()
+        im = Image.new("L", (1100, 1400))
+        ImageDraw.Draw(im).text((300, 800), c, font=self.font, fill=255, anchor="ls")
+        a = np.asarray(im, float) / 255
+        xs = np.nonzero(a.max(0) > .5)[0]
+        if not len(xs):
+            return []
+        a = a[:, xs[0]:xs[-1] + 1]
+        # Baseline, small letters and capitals land on whole rows
+        r, n = self.rows, (self.above + self.rows + self.below) * H
+        y = (np.arange(n) + .5) / H - self.above
+        src = np.interp(y, [-self.above, 0, r - self.small, r, r + self.below],
+                        [-self.cap - self.top - self.above * self.cap / r, -self.cap - self.top, -self.xh - self.over, self.under, self.deep]) + 800
+        a = a[np.clip(src.astype(int), 0, 1399)]
+        if c in "ij" and r - self.small > 1:  # the dot: whole rows, one free row under it
+            free = (self.above + r - self.small - 1) * H
+            stem = a[free + (3 if c == "i" else 2) * H] > .5
+            a = a.copy()
+            a[:free + H] = 0
+            a[self.above * H:free] = stem
+        width = a.shape[1] * r * H / self.cap
+        flat = a.reshape(n // H, H, -1).mean(1)
+        fit = lambda z, w: np.asarray(Image.fromarray(z.astype("float32")).resize((w, z.shape[0]), Image.BOX), float)
+        best = None
+        for w in range(max(W // 2, int(width * .86)), int(width * 1.16) + 2, 2):
+            z = fit(flat, w)
+            for off in range(0, W, 2):
+                cells = -(-(w + off) // W)
+                b = np.zeros((n // H, cells * W))
+                b[:, off:off + w] = z
+                m = b.reshape(n // H, cells, W).mean(2)
+                cost = (m * (1 - m)).sum() / max(m.sum(), 1) + .5 * abs(np.log(w / width)) + .004 * (cells * W - w) / W
+                if best is None or cost < best[0]:
+                    best = (cost, w, off, cells)
+        _, w, off, cells = best
+        b = np.zeros((n, cells * W))
+        b[:, off:off + w] = np.clip(fit(a, w), 0, 1)
+        plain = unicodedata.normalize("NFD", c)[0].upper()
+        return Face.shapes.ink(b, plain if plain in INDEX and (plain.isalnum() or plain in "?!&") else "8")
+
+    def line(self, text):
+        out = [""] * (self.above + self.rows + self.below)
+        for c in text:
+            if c == " ":
+                out = [r + " " * (self.space - self.gap) for r in out]
+            else:
+                part = self.letter(c)
+                if not part:
+                    continue
+                out = [r + p for r, p in zip(out, part)]
+            out = [r + " " * self.gap for r in out]
+        return [r[:-self.gap] for r in out]
+
+
+class Whole:
+    """Scripts whose letters join or stack, such as Urdu: Pango draws the line, all of it at once."""
+    above = below = gap = 0
+    space = 1
+
+    def __init__(self, rows):
+        self.rows, self.known = rows, {}
+
+    def save(self):
+        pass
+
+    def line(self, text):
+        if text not in self.known:
+            if Face.shapes is None:
+                Face.shapes = Shapes()
+            with tempfile.NamedTemporaryFile(suffix=".png") as f:
+                subprocess.run(["pango-view", "-q", "--no-display", "--font=Noto Kufi Arabic,Sans Bold 160", "--foreground=black",
+                                "--background=white", "--margin=20", "-o", f.name, "-t", text], check=True, timeout=10)
+                im = Image.open(f.name).convert("L").point(lambda x: 255 - x)
+            im = im.crop(im.getbbox())
+            k = self.rows * H / im.height
+            a = np.asarray(im.resize((max(1, int(im.width * k)), self.rows * H), Image.LANCZOS), float) / 255
+            b = np.zeros((self.rows * H, -(-a.shape[1] // W) * W))
+            b[:, :a.shape[1]] = a
+            self.known[text] = Face.shapes.ink(b, None)
+        return self.known[text]
+
+
+FACES = {}
+
+
+def face(kind, size):
+    if (kind, size) not in FACES:
+        FACES[kind, size] = kind(size)
+    return FACES[kind, size]
+
+
+def splits(words, n):
+    if n == 1:
+        yield [" ".join(words)]
+    else:
+        for i in range(1, len(words) - n + 2):
+            for rest in splits(words[i:], n - 1):
+                yield [" ".join(words[:i])] + rest
+
+
+def layout(text, room=228):
+    """The largest size that fits, with the words spread evenly over the lines."""
+    joined = JOINED.search(text)
+    options = [(Whole, 15, 1), (Whole, 12, 1), (Whole, 11, 2), (Whole, 7, 3)] if joined else \
+        [(Face, 0, 1), (Face, 1, 1), (Face, 1, 2), (Face, 2, 1), (Face, 2, 2), (Face, 3, 1), (Face, 3, 2), (Face, 3, 3)]
+    words = text.split()
+    while words:
+        for kind, size, n in options:
+            f = face(kind, size)
+            if len(words) < n:
+                continue
+            wide = {w: len(f.line(w)[0]) for w in words} if not joined else None
+            best = None
+            for o in splits(words, n):
+                w = max(sum(wide[x] for x in l.split()) + (f.space + f.gap) * l.count(" ") if wide else len(f.line(l)[0]) for l in o)
+                if w <= room and (best is None or w < best[0]):
+                    best = (w, o)
+            if best:
+                return f, best[1]
+        words = words[:-1]  # longer than three lines: the end is cut off
+    return None, []
+
+
+def tile(text):
+    """One lyric as ROWS x COLS x 3: character, place in reading order, room kept free around the letters."""
+    out = np.zeros((ROWS, COLS, 3), "uint8")
+    out[..., 0] = 255
+    f, lines = layout(text)
+    if not lines:
+        return out
+    pitch = f.rows + f.below + (2 if f.rows == 7 else 1)
+    top = max(4, round(16.5 - (pitch * (len(lines) - 1) + f.rows) / 2))
+    blocks = [f.line(l) for l in lines]
+    total, before = sum(len(b[0]) for b in blocks), 0
+    for b in blocks:
+        x0, y0, full = round(COLS / 2 - len(b[0]) / 2), top - f.above, np.zeros((ROWS, COLS))
+        for r, row in enumerate(b):
+            for q, c in enumerate(row):
+                if c != " " and 0 <= y0 + r < ROWS and 0 <= x0 + q < COLS:
+                    out[y0 + r, x0 + q, 0] = INDEX[c]
+                    full[y0 + r, x0 + q] = 1
+        along = np.clip(np.arange(COLS) - x0, 0, len(b[0]))
+        if re.search("[\u0590-\u08ff\ufb50-\ufdff\ufe70-\ufeff]", lines[0]):
+            along = len(b[0]) - along  # right to left
+        near = np.clip(blur(full, 1.0, 1.6) * 6, 0, 1)
+        far = np.clip(blur(full, 2.6, 4.0) * 2.2, 0, 1)
+        room = np.where(near > .62, 255, far * 225).astype("uint8")
+        order = ((before + along) / total * 255).astype("uint8")
+        mine = room > out[..., 2]
+        out[..., 1] = np.where(mine, order, out[..., 1])
+        out[..., 2] = np.maximum(out[..., 2], room)
+        before += len(b[0])
+        top += pitch
+    return out
+
+
+def write_sheet(texts):
+    """All different lines of a song in one picture. Returns its name and size in tiles."""
+    down = -(-len(texts) // ACROSS)
+    name = CACHE / f"sheet-{LOOKS}-{hashlib.sha1(chr(10).join(texts).encode()).hexdigest()[:16]}.png"
+    if not name.exists():
+        sheet = np.zeros((down * ROWS, ACROSS * COLS, 3), "uint8")
+        sheet[..., 0] = 255
+        for i, t in enumerate(texts):
+            y, x = i // ACROSS * ROWS, i % ACROSS * COLS
+            sheet[y:y + ROWS, x:x + COLS] = tile(t)
+        for f in FACES.values():
+            f.save()
+        CACHE.mkdir(parents=True, exist_ok=True)
+        part = name.with_suffix(f".{os.getpid()}")
+        Image.fromarray(sheet).save(part, "PNG")
+        part.replace(name)
+        for old in sorted(CACHE.glob("sheet-*.png"), key=lambda p: p.stat().st_mtime)[:-40]:
+            old.unlink(missing_ok=True)
+    os.utime(name)
+    return str(name), [ACROSS, down]
+
+
+# --- Finding the words ---
+
+def fetch(title, artist, seconds):
+    """[(second, text)] or None. Takes the version whose length is closest to what is playing."""
+    import requests
+    import lyrics_service as ls
+    edited = ls.is_slowed_song(title) or ls.is_sped_song(title)
+    plain = lambda s: re.sub(r"\W+", "", re.sub(r"\s*-\s*topic$", "", (s or "").lower()))
+    broken = False
+    best = None
+    for song, by in ls._search_attempts(title, artist or None, edited):
+        if best and best[0] <= 3 or not song:
+            break
+        try:
+            r = requests.get("https://lrclib.net/api/search", timeout=8,
+                             params={"track_name": song, **({"artist_name": by} if by else {})})
+            r.raise_for_status()
+            found = r.json()
+        except (requests.RequestException, ValueError):
+            broken = True
+            continue
+        for x in found:
+            if not x.get("syncedLyrics") or plain(x.get("trackName")) != plain(song):
+                continue
+            who = plain(x.get("artistName"))
+            if by and not (who in plain(by) or plain(by) in who):
+                continue
+            if not by and artist and not edited and not (who in plain(artist) or plain(artist) in who):
+                continue  # another song of the same name
+            length = x.get("duration") or 0
+            ratio = seconds / length if seconds and length else 1
+            off = abs(seconds - length) if seconds and length else 5
+            if off > 6 and not (edited and .5 <= ratio <= 2):
+                continue  # another version: the times would not fit
+            if best is None or off < best[0]:
+                best = (off, ratio if off > 3 and edited else 1, x["syncedLyrics"])
+    if best is None:
+        if broken:
+            raise ConnectionError
+        return None
+    lines = [(ms / 1000 * best[1], re.sub(r"\s+", " ", text)) for ms, text in ls.parse_lrc_text(best[2])]
+    return sorted(lines) or None
+
+
+def song(title, artist, seconds):
+    """Lines and sheet of a song: {"times": [...], "tiles": [...], "sheet":, "size":}, or None."""
+    name = CACHE / ("song-" + hashlib.sha1(f"{title}|{artist}|{round(seconds)}".encode()).hexdigest()[:16] + ".json")
+    try:
+        lines = json.loads(name.read_text())
+        if not lines and time.time() - name.stat().st_mtime > 7 * 86400:
+            raise ValueError  # somebody may have added them since
+    except (OSError, ValueError):
+        lines = fetch(title, artist, seconds) or []
+        CACHE.mkdir(parents=True, exist_ok=True)
+        name.write_text(json.dumps(lines, ensure_ascii=False))
+    clean = [(t, "" if re.fullmatch(r"[\W_]*", x) else x.strip("♪♫ ")) for t, x in lines]
+    texts = list(dict.fromkeys(x for _, x in clean if x))
+    if not texts:
+        return None
+    times, tiles = [], []
+    for i, (t, x) in enumerate(clean):
+        times.append(max(0, t - LEAD))
+        tiles.append(texts.index(x) if x else -1)
+        after = clean[i + 1][0] if i + 1 < len(clean) else t + 12
+        stay = max(6, 2 + len(x) * .18)
+        if x and after - t > stay + 4:  # a long pause: do not leave the line hanging
+            times.append(t + stay)
+            tiles.append(-1)
+    sheet, size = write_sheet(texts)
+    return dict(times=times, tiles=tiles, sheet=sheet, size=size)
+
+
+# --- Following the player ---
+
+class Clock:
+    """Some players round their position differently from one second to the next, always down. The
+    furthest one of the last seconds is right."""
+
+    def __init__(self):
+        self.seen = collections.deque(maxlen=12)
+
+    def tell(self, position, now):
+        off = position - now
+        if self.seen and abs(off - max(self.seen)) > 1.8:
+            self.seen.clear()  # somebody skipped to another place
+        self.seen.append(off)
+
+    def at(self, now):
+        return now + max(self.seen) if self.seen else None
+
+
+def ask(player):
+    r = subprocess.run(["playerctl", "-p", player, "metadata", "--format",
+                        "{{status}}\t{{title}}\t{{artist}}\t{{mpris:length}}\t{{position}}"], capture_output=True, text=True)
+    p = r.stdout.rstrip("\n").split("\t")
+    if r.returncode or len(p) != 5:
+        return None
+    number = lambda s: int(s) / 1e6 if s.lstrip("-").isdigit() else 0
+    return p[0], p[1], p[2], number(p[3]), number(p[4])
+
+
+def follow(player):
+    now_playing, words, clock, shown, asked = None, None, Clock(), -1, 0
+    box = {}
+
+    def look(key):
+        for wait in (3, 10, 0):
+            try:
+                box[key] = song(*key)
+                return
+            except ConnectionError:
+                if wait == 3:
+                    say(state="none")  # birds may come meanwhile
+                time.sleep(wait)
+            except Exception as e:
+                print(f"wallpaper-lyrics: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+                break
+        box[key] = None
+
+    while True:
+        now = time.monotonic()
+        if now - asked >= 1:
+            asked = now
+            is_now = ask(player)
+            now = time.monotonic()
+            if is_now:
+                status, title, artist, length, position = is_now
+                key = (title, artist, length)
+                if title and (not now_playing or key[:2] != now_playing[:2] or abs(length - now_playing[2]) > 1):
+                    now_playing, words, clock, shown = key, None, Clock(), -1
+                    box.clear()
+                    say(line=-1)
+                    say(state="searching")
+                    threading.Thread(target=look, args=(key,), daemon=True).start()
+                if status == "Playing":
+                    clock.tell(position, now)
+        if words is None and now_playing in box:
+            words = box[now_playing] or {}
+            say(**(dict(state="found", sheet=words["sheet"], tiles=words["size"]) if words else dict(state="none")))
+        at = clock.at(now)
+        pause = 1.0
+        if words and at is not None:
+            i = int(np.searchsorted(words["times"], at, "right")) - 1
+            mark = words["tiles"][i] if i >= 0 else -1
+            if (i, mark) != shown and not (mark == -1 and shown in (-1, None)):
+                say(line=mark, at=i)
+            shown = (i, mark) if mark >= 0 else -1
+            if i + 1 < len(words["times"]):
+                pause = words["times"][i + 1] - at
+        elif words is None:
+            pause = .1
+        time.sleep(max(.01, min(pause, asked + 1 - time.monotonic(), 1)))
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    if len(sys.argv) == 3 and sys.argv[1] == "--atlas":
+        write_atlas(sys.argv[2])
+    elif len(sys.argv) == 2 and sys.argv[1] == "--alphabet":
+        for size in range(len(SIZES)):
+            f = face(Face, size)
+            for c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789?!&\"():;/…éèáàóíúñüöäçøå":
+                f.letter(c)
+            f.save()
+    elif len(sys.argv) == 3 and sys.argv[1] == "--text":
+        name, size = write_sheet([sys.argv[2]])
+        say(state="found", sheet=name, tiles=size)
+        say(line=0, at=0)
+    elif len(sys.argv) == 2:
+        follow(sys.argv[1])
+    else:
+        sys.exit(__doc__)

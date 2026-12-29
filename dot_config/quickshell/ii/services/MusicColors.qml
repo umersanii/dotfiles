@@ -11,6 +11,8 @@ Singleton {
     id: root
 
     readonly property bool heard: MprisController.players.some(p => p.isPlaying && isMusic(p))
+    // The player heard, by the name playerctl uses
+    readonly property string player: (MprisController.players.find(p => p.isPlaying && isMusic(p))?.dbusName ?? "").replace("org.mpris.MediaPlayer2.", "")
     property bool playing: false // stays on through the gap between two songs
     property bool singing: false // the same with a shorter patience, for the birds
     property string key: ""      // "rrggbb", empty without music or with grey art

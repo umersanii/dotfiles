@@ -37,6 +37,13 @@ Item {
     property real birds: 0 // seconds since the birds came with the music
     property real flee: 0 // seconds since the music stopped and startled them
     property real beat: 1000 // seconds since the last beat of the music
+    // Words of the song: a sheet of tiles made by wallpaper-lyrics.py, one tile per line
+    property string wordSheet: ""
+    property point wordTiles: Qt.point(1, 1)
+    property int wordNow: -1 // tile on show, and for how many seconds
+    property real wordAge: 0
+    property int wordOld: -1 // tile blowing away
+    property real wordGone: 0
     property real lean: 0 // -1 moonrise .. 1 moonset: the meadow shifts against the sky
     property point pan: Qt.point(0, 0) // viewpoint, -1..1: near things move more than far ones
 
@@ -64,6 +71,23 @@ Item {
     Sheet { id: glowImage; name: "glow" }
     Sheet { id: atlasImage; name: "atlas"; smooth: true; mipmap: true }
 
+    Image {
+        id: wordImage
+        source: root.wordSheet === "" ? "" : "file://" + root.wordSheet
+        visible: false
+        asynchronous: true
+        smooth: false
+        cache: false
+    }
+    Image {
+        id: letterImage
+        source: root.wordSheet === "" ? "" : Qt.resolvedUrl("ascii-lyrics-letters.png")
+        visible: false
+        asynchronous: true
+        mipmap: true
+    }
+    readonly property bool wordsReady: wordImage.status === Image.Ready && letterImage.status === Image.Ready
+
     // Rays and the shade inside the crown are blurry anyway. They cost most by far, so they are
     // drawn at a quarter of the resolution and not on every step, then stretched over the picture.
     AsciiScene {
@@ -88,7 +112,7 @@ Item {
     property int step: 0
     onFallTimeChanged: {
         // Keeps up with a swaying tree, and with notes: they fly in time with the music
-        if (step++ % (push > 0.02 || birds > 0 ? 2 : 4) === 0) refresh();
+        if (step++ % (push > 0.02 || birds > 0 || wordOld >= 0 || wordNow >= 0 ? 2 : 4) === 0) refresh();
     }
     onSceneChanged: refresh()
     onReadyChanged: refresh()
@@ -104,7 +128,11 @@ Item {
         anchors.fill: parent
         visible: root.ready
         property var soft: softPicture
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-cloudbank.frag.qsb")
+        property var words: wordImage
+        property var letters: letterImage
+        wordNow: root.wordsReady ? root.wordNow : -1
+        wordOld: root.wordsReady ? root.wordOld : -1
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-songlines.frag.qsb")
     }
 
     // Bloom: the bright parts of a small copy of the picture, blurred and added as light.

@@ -37,6 +37,11 @@ ShaderEffect {
     property real flee: from.flee
     property real beat: from.beat
     property real push: from.push
+    property real wordNow: from.wordNow
+    property real wordAge: from.wordAge
+    property real wordOld: from.wordOld
+    property real wordGone: from.wordGone
+    property vector2d wordTiles: Qt.vector2d(from.wordTiles.x, from.wordTiles.y)
     property real glyphs: from.meta.glyphs
     property vector2d grid: Qt.vector2d(from.meta.cols, from.meta.rows)
     property vector2d tiles: Qt.vector2d(from.meta.tilesX, from.meta.tilesY)

@@ -236,6 +236,12 @@ Variants {
                     birds: WallpaperWind.birds
                     flee: WallpaperWind.flee
                     beat: WallpaperWind.beat
+                    wordSheet: WallpaperWind.wordSheet
+                    wordTiles: WallpaperWind.wordTiles
+                    wordNow: WallpaperWind.wordNow
+                    wordAge: WallpaperWind.wordAge
+                    wordOld: WallpaperWind.wordOld
+                    wordGone: WallpaperWind.wordGone
                     fog: WallpaperWind.fog
                     scene: WallpaperWind.scene
                     leafAmount: WallpaperWind.leaves.amount

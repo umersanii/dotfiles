@@ -225,6 +225,8 @@ Singleton {
                     property bool weather: true // real wind, rain, snow and clouds
                     property string tree: "season" // or a fixed colour: gold, amber, spring, summer, lateSummer, winter, thaw, pink, red, silver
                     property string scene: "meadow" // meadow, lake, giant, island
+                    property bool lyrics: true // words of the song in the sky
+                    property bool birds: false // birds shaped like notes, for music without words
                     property bool dayNight: true // sun, moon and sky follow the local time; false = always night
                 }
                 property JsonObject ascii: JsonObject { // live ASCII rendering of the wallpaper
