@@ -56,6 +56,16 @@ Singleton {
             && !/^(what|when|where|which|who|why|how|is|are|am|was|do|does|did|should|shall|can i|could i|have|has|tell me|explain|show me|list)\b/.test(text);
     }
 
+    // Unmistakable commands: the model must call a tool, so it can't just write that it did
+    function demandsAction(message) {
+        const text = String(message ?? "").trim().toLowerCase().replace(/^(please|(can|could|will|would) you( please)?)\s+/, "");
+        return root.wantsAction(message) && (/^(remind me|cancel (the |my )?.*reminder|dim |brighten )/.test(text)
+            || /^(add|put) .*\bto-?dos?\b/.test(text)
+            || /^(mark|tick|check) .*\b(done|off|complete)/.test(text)
+            || /^set .*\bbrightness\b/.test(text)
+            || /^(play|pause|resume|stop|skip|next|previous)( (the |this )?(music|song|track))?[.!]?$/.test(text));
+    }
+
     function context(canAct) {
         const todos = root.openTodos.map(t => `  - ${t.content}`).join("\n");
         const soon = root.reminders.map(r => `  - ${root.clock(r.at)}: ${r.label}`).join("\n");

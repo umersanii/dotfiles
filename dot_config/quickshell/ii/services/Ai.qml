@@ -703,6 +703,7 @@ Singleton {
             const isError = message => message.role === "assistant" && /^\*\*Error( \d+)?\*\*:/.test(message.rawContent);
             const filteredMessageArray = messageArray.filter(message => message.role !== Ai.interfaceRole && !isError(message));
             const data = root.currentApiStrategy.buildRequestData(model, filteredMessageArray, root.coaching ? coachPromptFile.text() : root.systemPrompt + Assistant.context(root.lastRequestCanAct()), root.temperature, root.toolsFor(model), root.pendingFilePath);
+            if (model.api_format === "openai" && data.tools && Assistant.demandsAction(root.lastUserText())) data.tool_choice = "required";
             // console.log("[Ai] Request data: ", JSON.stringify(data, null, 2));
 
             let requestHeaders = {
@@ -854,9 +855,12 @@ Singleton {
         if (id !== undefined && !requester.running) root.editRequested(root.messageByID[id]);
     }
 
-    function lastRequestCanAct() {
+    function lastUserText() {
         const id = root.messageIDs.filter(id => root.messageByID[id]?.role === "user").pop();
-        return Assistant.wantsAction(root.messageByID[id]?.rawContent);
+        return root.messageByID[id]?.rawContent ?? "";
+    }
+    function lastRequestCanAct() {
+        return Assistant.wantsAction(root.lastUserText());
     }
 
     function toolsFor(model) {
