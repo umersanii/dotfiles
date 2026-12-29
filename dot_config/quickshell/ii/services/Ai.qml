@@ -695,7 +695,9 @@ Singleton {
             /* Build endpoint, request data */
             const endpoint = root.currentApiStrategy.buildEndpoint(model);
             const messageArray = root.messageIDs.map(id => root.messageByID[id]);
-            const filteredMessageArray = messageArray.filter(message => message.role !== Ai.interfaceRole);
+            // Errors stay on screen but aren't sent: models copy them back as if they were answers
+            const isError = message => message.role === "assistant" && /^\*\*Error( \d+)?\*\*:/.test(message.rawContent);
+            const filteredMessageArray = messageArray.filter(message => message.role !== Ai.interfaceRole && !isError(message));
             const data = root.currentApiStrategy.buildRequestData(model, filteredMessageArray, root.coaching ? coachPromptFile.text() : root.systemPrompt, root.temperature, root.tools[model.api_format][root.coaching ? "none" : root.currentTool], root.pendingFilePath);
             // console.log("[Ai] Request data: ", JSON.stringify(data, null, 2));
 
