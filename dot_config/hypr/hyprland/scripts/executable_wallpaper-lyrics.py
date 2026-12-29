@@ -342,7 +342,7 @@ def write_sheet(texts):
 
 def is_edited(title):
     """Slowed and sped up uploads, in any wording, such as "Slowed to Perfection + reverb"."""
-    return bool(re.search(r"\b(slowed|sped|speed(ed)? up|nightcore|daycore|reverb|pitched)\b", title, re.I))
+    return bool(re.search(r"\b(slowed|sped|speed(ed)? up|nightcore|daycore|reverb|pitched)\b", unicodedata.normalize("NFKC", title), re.I))
 
 
 def timed(entries, seconds, edited):
@@ -386,6 +386,7 @@ def fetch(title, artist, seconds):
     """[(second, text)] or None. Takes the version whose length fits what is playing."""
     import requests
     import lyrics_service as ls
+    title, artist = (unicodedata.normalize("NFKC", x or "") for x in (title, artist))  # 𝐀 is an A
     edited = is_edited(title)
     plain = lambda s: re.sub(r"\W+", "", re.sub(r"\s*-\s*topic$", "", (s or "").lower()))
     bare = lambda s: plain(re.sub(r"\s*[(\[].*?[)\]]", "", s or "")) or plain(s)
@@ -535,14 +536,32 @@ class Clock:
         return now + max(self.seen) if self.seen else None
 
 
+def named(cover):
+    """(title, artist) of a YouTube cover. Metrolist sends no title if it has letters like 𝐀 or 𝙏."""
+    m = re.search(r"/vi(?:_webp)?/([\w-]{11})/", cover)
+    try:
+        db = sqlite3.connect(f"file:{METROLIST}?mode=ro", uri=True, timeout=1)
+        try:
+            found = m and db.execute("SELECT s.title, (SELECT group_concat(a.name, ', ') FROM song_artist_map x JOIN artist a ON a.id = x.artistId"
+                                     " WHERE x.songId = s.id) FROM song s WHERE s.id = ?", (m[1],)).fetchone()
+        finally:
+            db.close()
+        return (found[0] or "", found[1] or "") if found else ("", "")
+    except sqlite3.Error:
+        return "", ""
+
+
 def ask(player):
     r = subprocess.run(["playerctl", "-p", player, "metadata", "--format",
-                        "{{status}}\t{{title}}\t{{artist}}\t{{mpris:length}}\t{{position}}"], capture_output=True, text=True)
+                        "{{status}}\t{{title}}\t{{artist}}\t{{mpris:length}}\t{{position}}\t{{mpris:artUrl}}"], capture_output=True, text=True)
     p = r.stdout.rstrip("\n").split("\t")
-    if r.returncode or len(p) != 5:
+    if r.returncode or len(p) != 6:
         return None
     number = lambda s: int(s) / 1e6 if s.lstrip("-").isdigit() else 0
-    return p[0], p[1], p[2], number(p[3]), number(p[4])
+    title, artist = p[1], p[2]
+    if not title and player.startswith("metrolist"):
+        title, artist = named(p[5])
+    return p[0], title, artist, number(p[3]), number(p[4])
 
 
 def follow(player):
