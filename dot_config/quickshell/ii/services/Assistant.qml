@@ -63,7 +63,7 @@ Singleton {
             || /^(add|put) .*\bto-?dos?\b/.test(text)
             || /^(mark|tick|check) .*\b(done|off|complete)/.test(text)
             || /^set .*\bbrightness\b/.test(text)
-            || /^(play|pause|resume|stop|skip|next|previous)( (the |this )?(music|song|track))?[.!]?$/.test(text));
+            || /^(play|pause|resume|stop|skip|next|previous)( (the |this )?(music|song|track))?[.!?]?$/.test(text));
     }
 
     function context(canAct) {
