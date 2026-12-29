@@ -223,7 +223,7 @@ ColumnLayout {
 
                         text: segmentContent
                         onTextChanged: {
-                            segmentContent = text
+                            if (editing) segmentContent = text // Otherwise this cuts the block off from the stream
                         }
 
                         Keys.onPressed: (event) => {

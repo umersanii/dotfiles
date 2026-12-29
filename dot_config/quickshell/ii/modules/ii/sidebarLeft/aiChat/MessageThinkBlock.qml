@@ -91,7 +91,7 @@ Item {
                     id: thinkBlockLanguage
                     Layout.fillWidth: false
                     Layout.alignment: Qt.AlignLeft
-                    text: root.completed ? Translation.tr("Thought") : (Translation.tr("Thinking") + ".".repeat(Math.random() * 4))
+                    text: root.completed ? Translation.tr("Thought") : Translation.tr("Thinking")
                 }
                 Item { Layout.fillWidth: true }
                 RippleButton { // Expand button

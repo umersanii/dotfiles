@@ -54,6 +54,8 @@ Singleton {
     IpcHandler {
         target: "ai"
         function mode(name: string): void { root.setMode(name); }
+        function ask(text: string): void { root.sendUserMessage(text); }
+        function editLast(): void { root.editLast(); }
         function newChat(): void { root.clearMessages(); }
         function loadChat(name: string): void { root.loadChat(name); }
     }
@@ -825,6 +827,28 @@ Singleton {
         for (let i = root.messageIDs.length - 1; i >= messageIndex; i--) {
             root.removeMessage(i);
         }
+        requester.makeRequest();
+    }
+
+    signal editRequested(AiMessageData message)
+    function editLast() {
+        const id = root.messageIDs.filter(id => root.messageByID[id]?.role === "user").pop();
+        if (id !== undefined && !requester.running) root.editRequested(root.messageByID[id]);
+    }
+
+    // Both fields matter: `content` is what you see, `rawContent` is what the model gets
+    function saveEdit(message: AiMessageData, text: string) {
+        message.content = text;
+        message.rawContent = text;
+        root.saveChat("lastSession");
+    }
+
+    function resendEdited(message: AiMessageData, text: string) {
+        const index = root.messageIDs.findIndex(id => root.messageByID[id] === message);
+        if (index < 0 || requester.running) return;
+        message.content = text;
+        message.rawContent = text;
+        for (let i = root.messageIDs.length - 1; i > index; i--) root.removeMessage(i);
         requester.makeRequest();
     }
 

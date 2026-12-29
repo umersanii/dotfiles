@@ -21,6 +21,7 @@ ColumnLayout {
     property var messageData: {}
     property bool done: true
     property bool forceDisableChunkSplitting: false
+    property bool showCaret: false // Marks where the next words will appear
 
     property list<string> renderedLatexHashes: []
     property string renderedSegmentContent: ""
@@ -181,12 +182,32 @@ ColumnLayout {
                     (enableMouseSelection || editing) ? Qt.IBeamCursor : Qt.ArrowCursor
             }
 
-            // Rectangle {
-            //     anchors.fill: parent
-            //     color: "#22786378"
-            //     border.width: 1
-            //     border.color: "#7E7E7E"
-            // }
+            Rectangle { // Writing dot, glides along with the newest word
+                readonly property rect end: {
+                    textArea.text; textArea.width; textArea.contentHeight; // Re-measure when these change
+                    return textArea.positionToRectangle(textArea.length);
+                }
+                visible: opacity > 0
+                opacity: root.showCaret && textArea.index === textLinesRepeater.count - 1 ? 1 : 0
+                x: Math.min(end.x + 5, textArea.width - width)
+                y: end.y + (end.height - height) / 2
+                width: 9
+                height: 9
+                radius: 4.5
+                color: Appearance.colors.colOnLayer2
+                Behavior on x {
+                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                }
+                Behavior on opacity {
+                    NumberAnimation { duration: 200 }
+                }
+                SequentialAnimation on scale {
+                    running: root.showCaret
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.6; duration: 450; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1; duration: 450; easing.type: Easing.InOutSine }
+                }
+            }
         }
     }
 }

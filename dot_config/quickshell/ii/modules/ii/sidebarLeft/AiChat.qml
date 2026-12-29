@@ -501,7 +501,7 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                     Layout.topMargin: 8
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: Translation.tr("Shift+Tab  switch mode   ·   Ctrl+Shift+C  copy answer\nCtrl+O  widen   ·   Ctrl+P  pin   ·   /  commands")
+                    text: Translation.tr("Shift+Tab  switch mode   ·   Ctrl+Shift+C  copy answer\nUp  edit last message   ·   Ctrl+O  widen   ·   Ctrl+P  pin   ·   /  commands")
                     lineHeight: 1.3
                     font.pixelSize: Appearance.font.pixelSize.smaller
                     color: "#8a8a8a"
@@ -741,6 +741,9 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                             event.accepted = true;
                         } else if (event.key === Qt.Key_C && (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier)) {
                             root.copyLastAnswer();
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_Up && messageInputField.text.length === 0) {
+                            Ai.editLast();
                             event.accepted = true;
                         } else if (event.key === Qt.Key_Tab) {
                             suggestions.acceptSelectedWord();
