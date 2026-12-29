@@ -62,6 +62,8 @@ Singleton {
                 property string model: "gemini-2.5-flash"
                 property real temperature: 0.5
                 property string mode: "ask"
+                property bool onBattery: false // Power state the model was last matched to
+                property string pluggedInModel: "" // Local model to return to when plugged in
             }
 
             property JsonObject cheatsheet: JsonObject {

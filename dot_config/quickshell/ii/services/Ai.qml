@@ -6,6 +6,7 @@ import qs.modules.common
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Services.UPower
 import QtQuick
 import qs.services.ai
 
@@ -390,6 +391,51 @@ Singleton {
         setModel(currentModelId, false, false); // Do necessary setup for model
     }
 
+    // Local models drain the battery, so use an online one until plugged in again.
+    // Acts only when the power state changes: a model picked by hand on battery stays.
+    readonly property string batteryModel: "pollinations"
+    readonly property bool onBattery: UPower.onBattery
+
+    function isLocalModel(modelId) {
+        return /^https?:\/\/(localhost|127\.0\.0\.1)[:\/]/.test(root.models[modelId]?.endpoint ?? "");
+    }
+
+    function matchModelToPower() {
+        const saved = Persistent.states.ai;
+        if (!Persistent.ready || !Config.ready || root.isGenerating || saved.onBattery === root.onBattery) return;
+        saved.onBattery = root.onBattery;
+        if (root.onBattery) {
+            if (!root.isLocalModel(root.currentModelId) || Config.options.policies.ai === 2) return;
+            saved.pluggedInModel = root.currentModelId;
+            root.setModel(root.batteryModel, false);
+            Quickshell.execDetached(["notify-send", "-a", "SANGI", "On battery: using the online model", "New messages leave this laptop. Private chat history doesn't."]);
+        } else {
+            const previous = saved.pluggedInModel;
+            saved.pluggedInModel = "";
+            if (previous.length === 0 || root.currentModelId !== root.batteryModel || !root.models[previous]) return;
+            root.setModel(previous, false);
+            Quickshell.execDetached(["notify-send", "-a", "SANGI", "Plugged in: private model is back"]);
+        }
+    }
+
+    onOnBatteryChanged: powerSettle.restart()
+    onIsGeneratingChanged: if (!isGenerating) powerSettle.restart()
+    Timer {
+        id: powerSettle // Ignores a loose cable, and startup before the power state is known
+        interval: 2000
+        running: Persistent.ready && Config.ready
+        onTriggered: root.matchModelToPower()
+    }
+
+    // Exchanges with a local model stay on the laptop when an online model takes over
+    function withoutPrivateHistory(messages) {
+        if (root.isLocalModel(root.currentModelId)) return messages;
+        return messages.filter((message, i) => {
+            const reply = message.role === "assistant" ? message : messages.slice(i + 1).find(m => m.role === "assistant");
+            return !reply || !root.isLocalModel(reply.model);
+        });
+    }
+
     function guessModelLogo(model) {
         if (model.includes("llama")) return "ollama-symbolic";
         if (model.includes("gemma")) return "google-gemini-symbolic";
@@ -701,7 +747,7 @@ Singleton {
             const messageArray = root.messageIDs.map(id => root.messageByID[id]);
             // Errors stay on screen but aren't sent: models copy them back as if they were answers
             const isError = message => message.role === "assistant" && /^\*\*Error( \d+)?\*\*:/.test(message.rawContent);
-            const filteredMessageArray = messageArray.filter(message => message.role !== Ai.interfaceRole && !isError(message));
+            const filteredMessageArray = root.withoutPrivateHistory(messageArray.filter(message => message.role !== Ai.interfaceRole)).filter(message => !isError(message));
             const data = root.currentApiStrategy.buildRequestData(model, filteredMessageArray, root.coaching ? coachPromptFile.text() : root.systemPrompt + Assistant.context(root.lastRequestCanAct()), root.temperature, root.toolsFor(model), root.pendingFilePath);
             if (model.api_format === "openai" && data.tools && Assistant.demandsAction(root.lastUserText())) data.tool_choice = "required";
             // console.log("[Ai] Request data: ", JSON.stringify(data, null, 2));
