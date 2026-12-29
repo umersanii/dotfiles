@@ -341,16 +341,21 @@ def write_sheet(texts):
 # --- Finding the words ---
 
 def fetch(title, artist, seconds):
-    """[(second, text)] or None. Takes the version whose length is closest to what is playing."""
+    """[(second, text)] or None. Takes the version whose length fits what is playing."""
     import requests
     import lyrics_service as ls
-    edited = ls.is_slowed_song(title) or ls.is_sped_song(title)
+    # Slowed and sped up uploads: any wording, such as "Slowed to Perfection + reverb"
+    edited = bool(re.search(r"\b(slowed|sped|speed(ed)? up|nightcore|daycore|reverb|pitched)\b", title, re.I)) or ls.is_slowed_song(title)
     plain = lambda s: re.sub(r"\W+", "", re.sub(r"\s*-\s*topic$", "", (s or "").lower()))
+    bare = lambda s: plain(re.sub(r"\s*[(\[].*?[)\]]", "", s or "")) or plain(s)
+    # Every artist by themselves: they are listed in any order, joined in any language
+    people = lambda s: {p for p in map(plain, re.split(r"[,;/&+\x00]|\s(?:feat\.?|ft\.?|featuring|with|and|x|y|e|и|und|et|-)\s|\s-?ו-", s or "", flags=re.I)) if p}
+    same = lambda a, b: any(p == q or (min(len(p), len(q)) > 4 and (p in q or q in p)) for p in people(a) for q in people(b))
     broken = False
-    best = None
+    names = [x for x in (artist, *ls.parse_title(title)) if x]
     for song, by in ls._search_attempts(title, artist or None, edited):
-        if best and best[0] <= 3 or not song:
-            break
+        if not song:
+            continue
         try:
             r = requests.get("https://lrclib.net/api/search", timeout=8,
                              params={"track_name": song, **({"artist_name": by} if by else {})})
@@ -359,27 +364,33 @@ def fetch(title, artist, seconds):
         except (requests.RequestException, ValueError):
             broken = True
             continue
+        fits = []
         for x in found:
-            if not x.get("syncedLyrics") or plain(x.get("trackName")) != plain(song):
+            who, length = x.get("artistName"), x.get("duration") or 0
+            if not x.get("syncedLyrics") or bare(x.get("trackName")) != bare(song):
                 continue
-            who = plain(x.get("artistName"))
-            if by and not (who in plain(by) or plain(by) in who):
+            # The artist must be known from somewhere, else it is another song of the same name
+            if not (same(who, by) if by else any(same(who, n) for n in names if plain(n) != plain(song))):
                 continue
-            if not by and artist and not edited and not (who in plain(artist) or plain(artist) in who):
-                continue  # another song of the same name
-            length = x.get("duration") or 0
-            ratio = seconds / length if seconds and length else 1
-            off = abs(seconds - length) if seconds and length else 5
-            if off > 6 and not (edited and .5 <= ratio <= 2):
-                continue  # another version: the times would not fit
-            if best is None or off < best[0]:
-                best = (off, ratio if off > 3 and edited else 1, x["syncedLyrics"])
-    if best is None:
-        if broken:
-            raise ConnectionError
-        return None
-    lines = [(ms / 1000 * best[1], re.sub(r"\s+", " ", text)) for ms, text in ls.parse_lrc_text(best[2])]
-    return sorted(lines) or None
+            if not (seconds and length):
+                fits.append((5, 0, x["syncedLyrics"]))
+            elif abs(seconds - length) <= 6 or (edited and .5 <= seconds / length <= 2):
+                fits.append((abs(seconds - length), length, x["syncedLyrics"]))
+        if not fits:
+            continue
+        best = min(fits, key=lambda f: f[0])
+        ratio = 1
+        if best[0] > 3 and edited and best[1]:
+            # Not this very version: stretch the original, which has the length most entries have
+            usual = collections.Counter(round(f[1]) for f in fits).most_common(1)[0][0]
+            best = next(f for f in fits if round(f[1]) == usual)
+            ratio = seconds / best[1]
+        lines = [(ms / 1000 * ratio, re.sub(r"\s+", " ", text)) for ms, text in ls.parse_lrc_text(best[2])]
+        if lines:
+            return sorted(lines)
+    if broken:
+        raise ConnectionError
+    return None
 
 
 def read_saved(text):
@@ -420,7 +431,7 @@ def song(title, artist, seconds, own=None):
     """Lines and sheet of a song: {"times": [...], "tiles": [...], "sheet":, "size":}, or None."""
     if own:
         return draw(own)
-    name = CACHE / ("song-" + hashlib.sha1(f"{title}|{artist}|{round(seconds)}".encode()).hexdigest()[:16] + ".json")
+    name = CACHE / ("found-" + hashlib.sha1(f"{title}|{artist}|{round(seconds)}".encode()).hexdigest()[:16] + ".json")
     try:
         lines = json.loads(name.read_text())
         if not lines and time.time() - name.stat().st_mtime > 7 * 86400:
