@@ -44,7 +44,7 @@ ApiStrategy {
             return {
                 "role": geminiApiRoleName,
                 "parts": [
-                    { text: message.rawContent },
+                    { text: message.rawContent || (message.actions ?? []).map(a => a.result).join("\n") },
                     ...(message.fileUri && message.fileUri.length > 0 ? [{ 
                         "file_data": {
                             "mime_type": message.fileMimeType,

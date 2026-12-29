@@ -249,6 +249,71 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
         messageInputField.forceActiveFocus();
     }
 
+    component NowRow: RowLayout {
+        id: nowRow
+        property string symbol
+        property string label
+        property string detail
+        property string symbolTip
+        property string actionSymbol
+        property string actionTip
+        signal symbolClicked()
+        signal action()
+        Layout.fillWidth: true
+        spacing: 6
+
+        RippleButton {
+            implicitWidth: 34
+            implicitHeight: 34
+            enabled: nowRow.symbolTip.length > 0
+            opacity: 1
+            buttonRadius: Appearance.rounding.full
+            borderWidth: 0
+            onClicked: nowRow.symbolClicked()
+            contentItem: MaterialSymbol {
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: nowRow.symbol
+                iconSize: 20
+                color: Appearance.colors.colOnLayer1
+            }
+            StyledToolTip {
+                text: nowRow.symbolTip
+            }
+        }
+        StyledText {
+            Layout.fillWidth: true
+            text: nowRow.label
+            elide: Text.ElideRight
+            color: Appearance.colors.colOnLayer1
+        }
+        StyledText {
+            visible: nowRow.detail.length > 0
+            Layout.rightMargin: nowRow.actionSymbol ? 0 : 8
+            text: nowRow.detail
+            font.pixelSize: Appearance.font.pixelSize.smaller
+            color: "#8a8a8a"
+        }
+        RippleButton {
+            visible: nowRow.actionSymbol.length > 0
+            implicitWidth: 28
+            implicitHeight: 28
+            buttonRadius: Appearance.rounding.full
+            borderWidth: 0
+            onClicked: nowRow.action()
+            contentItem: MaterialSymbol {
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: nowRow.actionSymbol
+                iconSize: 16
+                color: "#8a8a8a"
+            }
+            StyledToolTip {
+                text: nowRow.actionTip
+            }
+        }
+    }
+
     component StarterButton: RippleButton {
         id: starter
         property string symbol
@@ -450,6 +515,55 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                     animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
                 }
 
+                ColumnLayout { // Now: drawn locally, sends nothing
+                    visible: !Ai.coaching
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 24
+                    spacing: 2
+
+                    NowRow {
+                        visible: Assistant.prayerKnown
+                        symbol: "mosque"
+                        label: `${PrayerTimes.nextPrayer}  ${PrayerTimes.nextPrayerTime}`
+                        detail: Translation.tr("in %1").arg(Assistant.prayerIn)
+                    }
+                    NowRow {
+                        visible: Battery.available
+                        symbol: Battery.isPluggedIn ? "battery_charging_full" : "battery_full"
+                        label: Assistant.batteryText
+                    }
+                    Repeater {
+                        model: Assistant.reminders
+                        delegate: NowRow {
+                            required property var modelData
+                            required property int index
+                            symbol: "alarm"
+                            label: modelData.label
+                            detail: Assistant.clock(modelData.at)
+                            actionSymbol: "close"
+                            actionTip: Translation.tr("Cancel reminder")
+                            onAction: Assistant.cancelReminder(index)
+                        }
+                    }
+                    Repeater {
+                        model: Assistant.openTodos.slice(0, 3)
+                        delegate: NowRow {
+                            required property var modelData
+                            symbol: "radio_button_unchecked"
+                            label: modelData.content
+                            symbolTip: Translation.tr("Mark done")
+                            onSymbolClicked: Todo.markDone(Todo.list.indexOf(modelData))
+                        }
+                    }
+                    StyledText {
+                        visible: Assistant.openTodos.length > 3
+                        Layout.leftMargin: 44
+                        text: Translation.tr("+%1 more to-dos").arg(Assistant.openTodos.length - 3)
+                        font.pixelSize: Appearance.font.pixelSize.smaller
+                        color: "#8a8a8a"
+                    }
+                }
+
                 StyledText {
                     Layout.leftMargin: 4
                     Layout.bottomMargin: 8
@@ -616,7 +730,7 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                     Layout.fillWidth: true
                     padding: 10
                     color: activeFocus ? Appearance.m3colors.m3onSurface : Appearance.m3colors.m3onSurfaceVariant
-                    placeholderText: Ai.coaching ? Translation.tr("Paste a rough prompt...") : Translation.tr("Ask anything...")
+                    placeholderText: Ai.coaching ? Translation.tr("Paste a rough prompt...") : Translation.tr("Ask, or \"remind me in 20 min\"")
 
                     background: null
 
@@ -760,7 +874,9 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                                 messageInputField.insert(messageInputField.cursorPosition, "\n");
                                 event.accepted = true;
                             } else {
-                                // Accept text
+                                // Accept text. While a reply is coming, keep what was typed
+                                event.accepted = true;
+                                if (Ai.isGenerating && !messageInputField.text.startsWith(root.commandPrefix)) return;
                                 const inputText = messageInputField.text;
                                 messageInputField.clear();
                                 root.handleInput(inputText);
@@ -809,13 +925,17 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                     implicitWidth: 40
                     implicitHeight: 40
                     buttonRadius: Appearance.rounding.small
-                    enabled: messageInputField.text.length > 0
+                    enabled: Ai.isGenerating || messageInputField.text.length > 0
                     toggled: enabled
 
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: sendButton.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: {
+                            if (Ai.isGenerating) {
+                                Ai.stop();
+                                return;
+                            }
                             const inputText = messageInputField.text;
                             root.handleInput(inputText);
                             messageInputField.clear();
@@ -827,7 +947,8 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                         horizontalAlignment: Text.AlignHCenter
                         iconSize: 22
                         color: sendButton.enabled ? Appearance.m3colors.m3onPrimary : Appearance.colors.colOnLayer2Disabled
-                        text: "arrow_upward"
+                        text: Ai.isGenerating ? "stop" : "arrow_upward"
+                        fill: Ai.isGenerating ? 1 : 0
                     }
                 }
             }

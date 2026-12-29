@@ -2,6 +2,7 @@ import QtQuick
 
 ApiStrategy {
     property bool isReasoning: false
+    property var toolCalls: [] // Arrive in fragments, joined by index
     
     function buildEndpoint(model: AiModel): string {
         // console.log("[AI] Endpoint: " + model.endpoint);
@@ -13,17 +14,23 @@ ApiStrategy {
             "model": model.model,
             "messages": [
                 {role: "system", content: systemPrompt},
-                ...messages.map(message => {
-                    return {
-                        "role": message.role,
+                ...messages.reduce((all, message) => {
+                    const actions = message.actions ?? [];
+                    if (actions.length === 0) return all.concat([{ "role": message.role, "content": message.rawContent }]);
+                    const results = actions.map(a => a.result).join("\n");
+                    if (tools.length === 0) return all.concat([{ "role": message.role, "content": message.rawContent || results }]);
+                    // Replay as real tool calls, or the model learns to fake them as text
+                    return all.concat([{
+                        "role": "assistant",
                         "content": message.rawContent,
-                    }
-                }),
+                        "tool_calls": actions.map(a => ({ "id": a.id, "type": "function", "function": { "name": a.name, "arguments": JSON.stringify(a.args) } }))
+                    }], actions.map(a => ({ "role": "tool", "tool_call_id": a.id, "content": a.result })));
+                }, []),
             ],
             "stream": true,
-            "tools": tools,
             "temperature": temperature,
         };
+        if (tools.length > 0) baseData.tools = tools;
         return model.extraParams ? Object.assign({}, baseData, model.extraParams) : baseData;
     }
 
@@ -56,6 +63,14 @@ ApiStrategy {
                 message.rawContent += errorMsg;
                 message.content += errorMsg;
                 return { finished: true };
+            }
+
+            for (const part of (dataJson.choices?.[0]?.delta?.tool_calls ?? [])) {
+                const i = part.index ?? 0;
+                if (!toolCalls[i]) toolCalls[i] = { "id": "", "name": "", "args": "" };
+                if (part.id) toolCalls[i].id = part.id;
+                if (part.function?.name) toolCalls[i].name = part.function.name;
+                toolCalls[i].args += part.function?.arguments ?? "";
             }
 
             let newContent = "";
@@ -109,12 +124,14 @@ ApiStrategy {
     }
     
     function onRequestFinished(message) {
-        // OpenAI format doesn't need special finish handling
-        return {};
+        const calls = toolCalls.filter(c => c && c.name.length > 0);
+        toolCalls = [];
+        return { toolCalls: calls };
     }
     
     function reset() {
         isReasoning = false;
+        toolCalls = [];
     }
 
 }

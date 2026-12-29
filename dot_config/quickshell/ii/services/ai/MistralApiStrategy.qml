@@ -17,7 +17,7 @@ ApiStrategy {
                     const hasFunctionCall = message.functionCall != undefined && message.functionName.length > 0
                     let messageData = {
                         "role": message.role,
-                        "content": message.rawContent,
+                        "content": message.rawContent || (message.actions ?? []).map(a => a.result).join("\n"),
                     }
                     if (hasFunctionCall) {
                         if (message.functionResponse?.length > 0) {

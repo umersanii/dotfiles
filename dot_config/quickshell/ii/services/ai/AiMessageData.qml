@@ -20,5 +20,6 @@ QtObject {
     property var functionCall
     property string functionResponse
     property bool functionPending: false
+    property var actions: [] // What the assistant did: { id, name, args, ok, result }
     property bool visibleToUser: true
 }

@@ -56,6 +56,7 @@ Singleton {
         function mode(name: string): void { root.setMode(name); }
         function ask(text: string): void { root.sendUserMessage(text); }
         function editLast(): void { root.editLast(); }
+        function stop(): void { root.stop(); }
         function newChat(): void { root.clearMessages(); }
         function loadChat(name: string): void { root.loadChat(name); }
     }
@@ -700,7 +701,7 @@ Singleton {
             // Errors stay on screen but aren't sent: models copy them back as if they were answers
             const isError = message => message.role === "assistant" && /^\*\*Error( \d+)?\*\*:/.test(message.rawContent);
             const filteredMessageArray = messageArray.filter(message => message.role !== Ai.interfaceRole && !isError(message));
-            const data = root.currentApiStrategy.buildRequestData(model, filteredMessageArray, root.coaching ? coachPromptFile.text() : root.systemPrompt, root.temperature, root.tools[model.api_format][root.coaching ? "none" : root.currentTool], root.pendingFilePath);
+            const data = root.currentApiStrategy.buildRequestData(model, filteredMessageArray, root.coaching ? coachPromptFile.text() : root.systemPrompt + Assistant.context(), root.temperature, root.toolsFor(model), root.pendingFilePath);
             // console.log("[Ai] Request data: ", JSON.stringify(data, null, 2));
 
             let requestHeaders = {
@@ -745,7 +746,7 @@ Singleton {
 
             /* Create command string */
             let scriptRequestContent = ""
-            scriptRequestContent += `curl --no-buffer "${endpoint}"`
+            scriptRequestContent += `exec curl --no-buffer "${endpoint}"`
                 + ` ${headerString}`
                 + (authHeader ? ` ${authHeader}` : "")
                 + ` --data '${CF.StringUtils.shellSingleQuoteEscape(JSON.stringify(data))}'`
@@ -794,6 +795,18 @@ Singleton {
 
         onExited: (exitCode, exitStatus) => {
             const result = requester.currentStrategy.onRequestFinished(requester.message);
+            for (const call of (result.toolCalls ?? [])) {
+                let args = null;
+                try { args = JSON.parse(call.args || "{}"); } catch (e) { console.warn("[AI] Bad action arguments:", call.name); }
+                if (Assistant.handles(call.name)) {
+                    root.runAction(call.name, args, call.id, requester.message);
+                } else if (args) {
+                    requester.message.functionName = call.name;
+                    requester.message.functionCall = { "name": call.name, "args": args };
+                    root.handleFunctionCall(call.name, args, requester.message);
+                }
+            }
+            if (requester.message.actions.length > 0 && requester.message.done) root.saveChat("lastSession");
             
             if (result.finished) {
                 requester.markDone();
@@ -809,7 +822,7 @@ Singleton {
     }
 
     function sendUserMessage(message) {
-        if (message.length === 0) return;
+        if (message.length === 0 || requester.running) return; // Two replies at once get mixed up
         root.addMessage(message, "user");
         requester.makeRequest();
     }
@@ -830,10 +843,37 @@ Singleton {
         requester.makeRequest();
     }
 
+    function stop() {
+        requester.running = false; // onExited finishes the message with what arrived so far
+    }
+
     signal editRequested(AiMessageData message)
     function editLast() {
         const id = root.messageIDs.filter(id => root.messageByID[id]?.role === "user").pop();
         if (id !== undefined && !requester.running) root.editRequested(root.messageByID[id]);
+    }
+
+    function toolsFor(model) {
+        if (root.coaching) return root.tools[model.api_format]["none"];
+        const base = root.tools[model.api_format][root.currentTool] ?? [];
+        if (root.currentTool === "none") return base;
+        if (model.api_format !== "gemini") return base.concat(Assistant.openAiTools);
+        // Gemini can't mix web search with actions: /tool functions turns actions on
+        return root.currentTool === "functions" ? [{ "functionDeclarations": base[0].functionDeclarations.concat(Assistant.declarations) }] : base;
+    }
+
+    function runAction(name, args, id, message) {
+        let outcome;
+        try {
+            outcome = Assistant.run(name, args);
+        } catch (e) {
+            console.warn("[AI] Action failed:", name, e);
+            outcome = { "ok": false, "text": `Couldn't do that (${name})` };
+        }
+        message.actions = message.actions.concat([{
+            "id": id || `call-${Date.now()}-${message.actions.length}`,
+            "name": name, "args": args, "ok": outcome.ok, "result": outcome.text
+        }]);
     }
 
     // Both fields matter: `content` is what you see, `rawContent` is what the model gets
@@ -914,7 +954,15 @@ Singleton {
     }
 
     function handleFunctionCall(name, args: var, message: AiMessageData) {
-        if (name === "switch_to_search_mode") {
+        if (Assistant.handles(name)) {
+            // Gemini writes the call into the text; the action chip replaces it
+            const clean = text => text.replace(/\n*\[\[ Function: [\s\S]*? \]\]\n?/g, "");
+            message.content = clean(message.content);
+            message.rawContent = clean(message.rawContent);
+            message.functionName = "";
+            message.functionCall = undefined;
+            root.runAction(name, args, "", message);
+        } else if (name === "switch_to_search_mode") {
             const modelId = root.currentModelId;
             root.currentTool = "search"
             root.postResponseHook = () => { root.currentTool = "functions" }
@@ -963,6 +1011,7 @@ Singleton {
                 "functionCall": message.functionCall,
                 "functionResponse": message.functionResponse,
                 "visibleToUser": message.visibleToUser,
+                "actions": message.actions,
             })
         })
     }
@@ -1016,6 +1065,7 @@ Singleton {
                     "functionCall": message.functionCall,
                     "functionResponse": message.functionResponse ?? "",
                     "visibleToUser": message.visibleToUser ?? true,
+                    "actions": message.actions ?? [],
                 });
             }
             // Last, so the list only builds once every message exists

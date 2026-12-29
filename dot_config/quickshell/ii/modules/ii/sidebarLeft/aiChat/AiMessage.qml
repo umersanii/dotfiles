@@ -313,6 +313,38 @@ Item {
             }
         }
 
+        Repeater { // Things actually done on the laptop. Text alone never gets this mark.
+            model: root.messageData?.actions ?? []
+            delegate: Rectangle {
+                id: actionRow
+                required property var modelData
+                visible: !root.editing
+                Layout.fillWidth: true
+                implicitHeight: actionLayout.implicitHeight + 16
+                radius: Appearance.rounding.small
+                color: Appearance.colors.colLayer2Base
+                RowLayout {
+                    id: actionLayout
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 10
+                    MaterialSymbol {
+                        text: actionRow.modelData.ok ? "check_circle" : "error"
+                        iconSize: Appearance.font.pixelSize.larger
+                        fill: 1
+                        color: actionRow.modelData.ok ? Appearance.colors.colOnLayer2 : "#ff5555"
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: actionRow.modelData.result
+                        color: Appearance.colors.colOnLayer2
+                    }
+                }
+            }
+        }
+
         Flow { // Annotations
             visible: root.messageData?.annotationSources?.length > 0
             spacing: 5
