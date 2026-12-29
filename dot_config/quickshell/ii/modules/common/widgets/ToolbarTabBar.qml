@@ -31,6 +31,7 @@ Item {
         current: index == root.currentIndex
         text: modelData.name
         materialSymbol: modelData.icon
+        customIcon: modelData.customIcon ?? ""
         onClicked: {
             root.setCurrentIndex(index);
         }
