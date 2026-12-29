@@ -340,12 +340,53 @@ def write_sheet(texts):
 
 # --- Finding the words ---
 
+def is_edited(title):
+    """Slowed and sped up uploads, in any wording, such as "Slowed to Perfection + reverb"."""
+    return bool(re.search(r"\b(slowed|sped|speed(ed)? up|nightcore|daycore|reverb|pitched)\b", title, re.I))
+
+
+def timed(entries, seconds, edited):
+    """Lines in the time of what is playing, from entries of (length, lines, ...) of one song.
+
+    Lengths in the database are often wrong: people add the words of the original to a slowed upload
+    without changing the times. So entries are sorted by their times, and what most agree on is the
+    original."""
+    kinds = []
+    for length, lines, *_ in entries:
+        sung = [t for t, text in lines if text]
+        for k in kinds:
+            if abs(k["first"] - sung[0]) <= 1 and abs(k["last"] - sung[-1]) <= 2.5:
+                break
+        else:
+            k = dict(first=sung[0], last=sung[-1], lines=lines, lengths=[])
+            kinds.append(k)
+        k["lengths"].append(round(length))
+    for k in kinds:
+        real = [l for l in k["lengths"] if l >= k["last"] - 2]  # nobody sings after the end
+        k["length"], k["votes"] = collections.Counter(real).most_common(1)[0] if real else (0, 0)
+        k["all"] = len(real)
+    kinds = sorted((k for k in kinds if k["length"]), key=lambda k: -k["all"])
+    if not kinds:
+        return None
+    if not seconds:
+        return kinds[0]["lines"]
+    if not edited:
+        near = [k for k in kinds if abs(k["length"] - seconds) <= 6]
+        return near[0]["lines"] if near else None  # else another version, whose times would not fit
+    original = kinds[0]
+    ratio = seconds / original["length"]
+    for k in kinds[1:]:
+        # Made for this very version: right length, and sung slower by just as much
+        if abs(k["length"] - seconds) <= 3 and abs(ratio - 1) > .05 and abs(k["last"] / original["last"] / ratio - 1) < .04:
+            return k["lines"]
+    return [(t * ratio, text) for t, text in original["lines"]] if .5 <= ratio <= 2 else None
+
+
 def fetch(title, artist, seconds):
     """[(second, text)] or None. Takes the version whose length fits what is playing."""
     import requests
     import lyrics_service as ls
-    # Slowed and sped up uploads: any wording, such as "Slowed to Perfection + reverb"
-    edited = bool(re.search(r"\b(slowed|sped|speed(ed)? up|nightcore|daycore|reverb|pitched)\b", title, re.I)) or ls.is_slowed_song(title)
+    edited = is_edited(title)
     plain = lambda s: re.sub(r"\W+", "", re.sub(r"\s*-\s*topic$", "", (s or "").lower()))
     bare = lambda s: plain(re.sub(r"\s*[(\[].*?[)\]]", "", s or "")) or plain(s)
     # Every artist by themselves: they are listed in any order, joined in any language
@@ -364,30 +405,25 @@ def fetch(title, artist, seconds):
         except (requests.RequestException, ValueError):
             broken = True
             continue
-        fits = []
+        right, others = [], []
         for x in found:
-            who, length = x.get("artistName"), x.get("duration") or 0
             if not x.get("syncedLyrics") or bare(x.get("trackName")) != bare(song):
                 continue
-            # The artist must be known from somewhere, else it is another song of the same name
-            if not (same(who, by) if by else any(same(who, n) for n in names if plain(n) != plain(song))):
+            lines = sorted((ms / 1000, re.sub(r"\s+", " ", text).strip()) for ms, text in ls.parse_lrc_text(x["syncedLyrics"]))
+            if sum(1 for _, text in lines if text) < 2:
                 continue
-            if not (seconds and length):
-                fits.append((5, 0, x["syncedLyrics"]))
-            elif abs(seconds - length) <= 6 or (edited and .5 <= seconds / length <= 2):
-                fits.append((abs(seconds - length), length, x["syncedLyrics"]))
-        if not fits:
-            continue
-        best = min(fits, key=lambda f: f[0])
-        ratio = 1
-        if best[0] > 3 and edited and best[1]:
-            # Not this very version: stretch the original, which has the length most entries have
-            usual = collections.Counter(round(f[1]) for f in fits).most_common(1)[0][0]
-            best = next(f for f in fits if round(f[1]) == usual)
-            ratio = seconds / best[1]
-        lines = [(ms / 1000 * ratio, re.sub(r"\s+", " ", text)) for ms, text in ls.parse_lrc_text(best[2])]
+            who = x.get("artistName")
+            known = same(who, by) if by else any(same(who, n) for n in names if plain(n) != plain(song))
+            (right if known else others).append((x.get("duration") or 0, lines, people(who)))
+        if not right and not by and edited and len(others) >= 4:
+            # The uploader is not the artist: fine if nearly everything of this name is by the same one
+            count = collections.Counter(p for o in others for p in o[2])
+            most = count.most_common(1)[0]
+            if most[1] >= .7 * len(others):
+                right = [o for o in others if most[0] in o[2]]
+        lines = timed(right, seconds, edited)
         if lines:
-            return sorted(lines)
+            return lines
     if broken:
         raise ConnectionError
     return None
@@ -410,18 +446,22 @@ def read_saved(text):
 
 
 def saved(title, seconds):
-    """Timed lyrics Metrolist has for a song, or None."""
+    """Timed lyrics Metrolist has for a song: (lines, whether the times are surely of this version), or None."""
     try:
         db = sqlite3.connect(f"file:{METROLIST}?mode=ro", uri=True, timeout=1)
         try:
-            found = db.execute("SELECT coalesce(nullif(l.userLyrics, ''), l.lyrics), l.offsetMs FROM song s JOIN lyrics l ON l.id = s.id"
+            found = db.execute("SELECT coalesce(nullif(l.userLyrics, ''), l.lyrics), l.offsetMs, l.provider, coalesce(l.userLyrics, '') != '' OR l.isUserSelected FROM song s JOIN lyrics l ON l.id = s.id"
                                " WHERE s.title = ? AND abs(s.duration - ?) <= 2 ORDER BY abs(s.duration - ?)", (title, seconds, seconds)).fetchall()
         finally:
             db.close()
-        for text, offset in found:
+        for text, offset, source, chosen in found:
             lines = [(max(0, t - offset / 1000), re.sub(r"\s+", " ", x).strip(), e and e - offset / 1000) for t, x, e in read_saved(text)]
             if sum(1 for _, x, _ in lines if x) > 1:
-                return sorted(lines, key=lambda l: l[0])
+                # Subtitles belong to the very video. Others may be of the original although this is a
+                # slowed upload; some tell the length they were made for.
+                made = json.loads(text).get("song", {}).get("durationMs") if text.lstrip().startswith("{") else None
+                fits = abs(made / 1000 - seconds) <= 3 if made else not is_edited(title)
+                return sorted(lines, key=lambda l: l[0]), bool(chosen or fits or source == "YouTube Subtitle")
     except (sqlite3.Error, ValueError, KeyError, TypeError, AttributeError):
         pass  # not installed, busy, or a new version that keeps them differently
     return None
@@ -429,17 +469,28 @@ def saved(title, seconds):
 
 def song(title, artist, seconds, own=None):
     """Lines and sheet of a song: {"times": [...], "tiles": [...], "sheet":, "size":}, or None."""
-    if own:
-        return draw(own)
-    name = CACHE / ("found-" + hashlib.sha1(f"{title}|{artist}|{round(seconds)}".encode()).hexdigest()[:16] + ".json")
+    if own and own[1]:
+        return draw(own[0])
+    name = CACHE / ("timed-" + hashlib.sha1(f"{title}|{artist}|{round(seconds)}".encode()).hexdigest()[:16] + ".json")
     try:
         lines = json.loads(name.read_text())
         if not lines and time.time() - name.stat().st_mtime > 7 * 86400:
             raise ValueError  # somebody may have added them since
     except (OSError, ValueError):
-        lines = fetch(title, artist, seconds) or []
+        try:
+            lines = fetch(title, artist, seconds) or []
+        except ConnectionError:
+            if own:
+                return draw(own[0])
+            raise
         CACHE.mkdir(parents=True, exist_ok=True)
         name.write_text(json.dumps(lines, ensure_ascii=False))
+    if own:
+        # Not sure about Metrolist's times: they count if they span the same as the ones worked out here,
+        # or if there is nothing to compare them with
+        last = lambda l: max((x[0] for x in l if x[1]), default=0)
+        if not lines or abs(last(own[0]) / max(1, last(lines)) - 1) < .04:
+            return draw(own[0])
     return draw([(t, x, None) for t, x in lines])
 
 
@@ -464,16 +515,20 @@ def draw(lines):
 # --- Following the player ---
 
 class Clock:
-    """Some players round their position differently from one second to the next, always down. The
-    furthest one of the last seconds is right."""
+    """Players round their position, always down, and may stand still while a song loads. The furthest
+    one of the last seconds is right; a jump counts once a second reading confirms it."""
 
     def __init__(self):
-        self.seen = collections.deque(maxlen=12)
+        self.seen, self.odd = collections.deque(maxlen=12), None
 
     def tell(self, position, now):
         off = position - now
-        if self.seen and abs(off - max(self.seen)) > 1.8:
+        if self.seen and abs(off - max(self.seen)) > 1.6:
+            if self.odd is None or abs(off - self.odd) > .4:
+                self.odd = off
+                return
             self.seen.clear()  # somebody skipped to another place
+        self.odd = None
         self.seen.append(off)
 
     def at(self, now):
