@@ -13,16 +13,18 @@ Prints one JSON object per line:
   {"state": "found", "sheet": FILE, "tiles": [ACROSS, DOWN]}
   {"line": N}     tile N of the sheet starts now; -1 = nothing to show
 
-Lyrics come from lrclib.net: title and artist of the song are sent there. Songs and letters are
-kept in ~/.cache/ascii-lyrics.
+Songs played in Metrolist use the lyrics it has saved, if they are timed; its database is only read.
+It saves them when its lyrics view is opened. Everything else comes from lrclib.net: title and
+artist of the song are sent there. Songs and letters are kept in ~/.cache/ascii-lyrics.
 """
-import collections, hashlib, json, os, re, subprocess, sys, tempfile, threading, time, unicodedata
+import collections, hashlib, json, os, re, sqlite3, subprocess, sys, tempfile, threading, time, unicodedata
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "ascii-lyrics"
+METROLIST = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "metrolist/metrolist.db"
 LOOKS = 1                    # raise when letters are shaped differently: old ones are then made anew
 COLS, ROWS = 240, 34         # part of the wallpaper's grid that holds words: the sky
 ACROSS = 2                   # tiles side by side in a sheet
@@ -380,8 +382,44 @@ def fetch(title, artist, seconds):
     return sorted(lines) or None
 
 
-def song(title, artist, seconds):
+def read_saved(text):
+    """[(second, text, end or None)] from what Metrolist keeps: JSON, or LRC with ends and word times."""
+    if text.lstrip().startswith("{"):
+        return [(x["startMs"] / 1000, x.get("text") or "", x["endMs"] / 1000 if x.get("endMs") else None)
+                for x in json.loads(text).get("lines", []) if x.get("startMs") is not None]
+    second = lambda t: int(t.split(":")[0]) * 60 + float(t.split(":")[1])
+    lines = []
+    for l in text.splitlines():
+        m = re.match(r"\s*\[(\d+:\d+(?:\.\d+)?)(?:~(\d+:\d+(?:\.\d+)?))?\](.*)", l)
+        if m:
+            words = re.sub(r"<\d+:[\d.]+>", "", m[3])
+            # [Music] and the like: sounds, not words
+            lines.append((second(m[1]), re.sub(r"^\s*(\[[^\]]*\]|\{[^}]*\})\s*", "", words), second(m[2]) if m[2] else None))
+    return lines
+
+
+def saved(title, seconds):
+    """Timed lyrics Metrolist has for a song, or None."""
+    try:
+        db = sqlite3.connect(f"file:{METROLIST}?mode=ro", uri=True, timeout=1)
+        try:
+            found = db.execute("SELECT coalesce(nullif(l.userLyrics, ''), l.lyrics), l.offsetMs FROM song s JOIN lyrics l ON l.id = s.id"
+                               " WHERE s.title = ? AND abs(s.duration - ?) <= 2 ORDER BY abs(s.duration - ?)", (title, seconds, seconds)).fetchall()
+        finally:
+            db.close()
+        for text, offset in found:
+            lines = [(max(0, t - offset / 1000), re.sub(r"\s+", " ", x).strip(), e and e - offset / 1000) for t, x, e in read_saved(text)]
+            if sum(1 for _, x, _ in lines if x) > 1:
+                return sorted(lines, key=lambda l: l[0])
+    except (sqlite3.Error, ValueError, KeyError, TypeError, AttributeError):
+        pass  # not installed, busy, or a new version that keeps them differently
+    return None
+
+
+def song(title, artist, seconds, own=None):
     """Lines and sheet of a song: {"times": [...], "tiles": [...], "sheet":, "size":}, or None."""
+    if own:
+        return draw(own)
     name = CACHE / ("song-" + hashlib.sha1(f"{title}|{artist}|{round(seconds)}".encode()).hexdigest()[:16] + ".json")
     try:
         lines = json.loads(name.read_text())
@@ -391,16 +429,20 @@ def song(title, artist, seconds):
         lines = fetch(title, artist, seconds) or []
         CACHE.mkdir(parents=True, exist_ok=True)
         name.write_text(json.dumps(lines, ensure_ascii=False))
-    clean = [(t, "" if re.fullmatch(r"[\W_]*", x) else x.strip("♪♫ ")) for t, x in lines]
-    texts = list(dict.fromkeys(x for _, x in clean if x))
+    return draw([(t, x, None) for t, x in lines])
+
+
+def draw(lines):
+    clean = [(t, "" if re.fullmatch(r"[\W_]*", x) else x.strip("♪♫ "), e) for t, x, e in lines]
+    texts = list(dict.fromkeys(x for _, x, _ in clean if x))
     if not texts:
         return None
     times, tiles = [], []
-    for i, (t, x) in enumerate(clean):
+    for i, (t, x, end) in enumerate(clean):
         times.append(max(0, t - LEAD))
         tiles.append(texts.index(x) if x else -1)
         after = clean[i + 1][0] if i + 1 < len(clean) else t + 12
-        stay = max(6, 2 + len(x) * .18)
+        stay = max(2, end - t + 1) if end else max(6, 2 + len(x) * .18)
         if x and after - t > stay + 4:  # a long pause: do not leave the line hanging
             times.append(t + stay)
             tiles.append(-1)
@@ -439,12 +481,13 @@ def ask(player):
 
 def follow(player):
     now_playing, words, clock, shown, asked = None, None, Clock(), -1, 0
-    box = {}
+    box, own, checked = {}, None, 0
+    keeps = player.startswith("metrolist")
 
-    def look(key):
+    def look(key, own):
         for wait in (3, 10, 0):
             try:
-                box[key] = song(*key)
+                box[key] = song(*key, own)
                 return
             except ConnectionError:
                 if wait == 3:
@@ -467,11 +510,20 @@ def follow(player):
                 if title and (not now_playing or key[:2] != now_playing[:2] or abs(length - now_playing[2]) > 1):
                     now_playing, words, clock, shown = key, None, Clock(), -1
                     box.clear()
+                    own, checked = saved(title, length) if keeps else None, now
                     say(line=-1)
                     say(state="searching")
-                    threading.Thread(target=look, args=(key,), daemon=True).start()
+                    threading.Thread(target=look, args=(key, own), daemon=True).start()
                 if status == "Playing":
                     clock.tell(position, now)
+        if keeps and now_playing and words is not None and now - checked >= 5:
+            checked = now
+            newer = saved(now_playing[0], now_playing[2])
+            if newer and newer != own:  # Metrolist found some, or they were edited
+                own, words, shown = newer, None, -1
+                box.clear()
+                say(line=-1)
+                threading.Thread(target=look, args=(now_playing, own), daemon=True).start()
         if words is None and now_playing in box:
             words = box[now_playing] or {}
             say(**(dict(state="found", sheet=words["sheet"], tiles=words["size"]) if words else dict(state="none")))
