@@ -35,6 +35,7 @@ hl.bind("SUPER + T", qs("quickshell:desktopTodoToggle"), { description = "Toggle
 hl.bind("SUPER + ALT + T", qs("quickshell:workTodoToggle"), { description = "Toggle work todo popup" })
 hl.bind("SUPER + ALT + C", qs("quickshell:claudeStatsToggle"), { description = "Toggle Claude stats" })
 hl.bind("SUPER + ALT + K", qs("quickshell:subtitlesToggle"), { description = "Toggle live subtitles" })
+hl.bind("SUPER + ALT + L", exec("notify-send -a Wallpaper -t 1500 'Wallpaper lyrics' \"$(qs -c $qsConfig ipc call wallpaper toggleLyrics)\""), { description = "Toggle wallpaper lyrics" })
 
 -- ######## Hardware / look ########
 -- Brightness goes through quickshell so it changes the monitor the cursor is on (HDMI via DDC)

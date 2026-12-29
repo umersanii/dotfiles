@@ -390,6 +390,11 @@ Singleton {
             textPreviewTimer.interval = Math.max(5, seconds) * 1000;
             textPreviewTimer.restart();
         }
+        // Words of the song in the sky on or off, remembered in the config
+        function toggleLyrics(): string {
+            root.cfg.lyrics = !root.cfg.lyrics;
+            return root.cfg.lyrics ? "On" : "Off";
+        }
         // Shows what coming back after `hours` looks like
         function previewReturn(hours: real): void {
             root.now = new Date(Date.now() - Math.max(0.1, Math.min(23.9, hours)) * 3600000);
