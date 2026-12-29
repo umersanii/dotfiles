@@ -216,6 +216,79 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
         messageListView.positionViewAtEnd();
     }
 
+    function toggleMode() {
+        Ai.setMode(Ai.coaching ? "ask" : "coach");
+        messageInputField.forceActiveFocus();
+    }
+
+    // The part of an answer worth pasting: a coached prompt without the questions under it
+    function copyLastAnswer() {
+        for (let i = Ai.messageIDs.length - 1; i >= 0; i--) {
+            const message = Ai.messageByID[Ai.messageIDs[i]];
+            if (message?.role === "assistant" && message.done) {
+                Quickshell.clipboardText = root.pasteable(message.content);
+                return;
+            }
+        }
+    }
+    function pasteable(content) {
+        return /^\W*Problem:/.test(content) ? content.split(/\n-{3,}\s*(?:\n|$)/)[0].replace(/\*\*/g, "").trim() : content;
+    }
+
+    // Fills the input instead of sending, so a copied secret never leaves by accident
+    function explainClipboard() {
+        Ai.setMode("ask");
+        const entry = Cliphist.entries[0] ?? "";
+        if (/^\d+\t\[\[.*binary data.*\d+x\d+.*\]\]$/.test(entry)) {
+            decodeImageAndAttachProc.handleEntry(entry);
+            messageInputField.text = Translation.tr("Explain this image simply.");
+        } else {
+            messageInputField.text = Translation.tr("Explain this simply:") + "\n\n" + Quickshell.clipboardText;
+        }
+        messageInputField.cursorPosition = messageInputField.text.length;
+        messageInputField.forceActiveFocus();
+    }
+
+    component StarterButton: RippleButton {
+        id: starter
+        property string symbol
+        property string title
+        property string hint
+        Layout.fillWidth: true
+        implicitHeight: 60
+        buttonRadius: Appearance.rounding.normal
+        colBackground: Appearance.colors.colLayer2
+        colBackgroundHover: Appearance.colors.colLayer2Hover
+        colRipple: Appearance.colors.colLayer2Active
+        borderWidth: 0
+        contentItem: RowLayout {
+            spacing: 14
+            MaterialSymbol {
+                Layout.leftMargin: 10
+                text: starter.symbol
+                iconSize: 24
+                color: Appearance.colors.colOnLayer2
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                StyledText {
+                    Layout.fillWidth: true
+                    text: starter.title
+                    font.pixelSize: Appearance.font.pixelSize.normal
+                    color: Appearance.colors.colOnLayer2
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    text: starter.hint
+                    elide: Text.ElideRight
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    color: "#8a8a8a"
+                }
+            }
+        }
+    }
+
     Process {
         id: decodeImageAndAttachProc
         property string imageDecodePath: Directories.cliphistDecode
@@ -266,13 +339,6 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
         }
     }
 
-    component StatusSeparator: Rectangle {
-        implicitWidth: 4
-        implicitHeight: 4
-        radius: implicitWidth / 2
-        color: Appearance.colors.colOutlineVariant
-    }
-
     ColumnLayout {
         id: columnLayout
         anchors {
@@ -294,18 +360,10 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                 }
             }
 
-            StyledRectangularShadow {
-                z: 1
-                target: statusBg
-                opacity: messageListView.atYBeginning ? 0 : 1
-                visible: opacity > 0
-                Behavior on opacity {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                }
-            }
             Rectangle {
                 id: statusBg
                 z: 2
+                visible: !Ai.currentModelHasApiKey // Only appears when something needs fixing
                 anchors {
                     horizontalCenter: parent.horizontalCenter
                     top: parent.top
@@ -324,24 +382,9 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                     spacing: 10
 
                     StatusItem {
-                        icon: Ai.currentModelHasApiKey ? "key" : "key_off"
-                        statusText: ""
-                        description: Ai.currentModelHasApiKey ? Translation.tr("API key is set\nChange with /key YOUR_API_KEY") : Translation.tr("No API key\nSet it with /key YOUR_API_KEY")
-                    }
-                    StatusSeparator {}
-                    StatusItem {
-                        icon: "device_thermostat"
-                        statusText: Ai.temperature.toFixed(1)
-                        description: Translation.tr("Temperature\nChange with /temp VALUE")
-                    }
-                    StatusSeparator {
-                        visible: Ai.tokenCount.total > 0
-                    }
-                    StatusItem {
-                        visible: Ai.tokenCount.total > 0
-                        icon: "token"
-                        statusText: Ai.tokenCount.total
-                        description: Translation.tr("Total token count\nInput: %1\nOutput: %2").arg(Ai.tokenCount.input).arg(Ai.tokenCount.output)
+                        icon: "key_off"
+                        statusText: " " + Translation.tr("No API key: type /key YOUR_KEY")
+                        description: Translation.tr("%1 can't answer until a key is set").arg(Ai.getModel()?.name ?? "")
                     }
                 }
             }
@@ -358,7 +401,7 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                 anchors.fill: parent
                 spacing: 10
                 popin: false
-                topMargin: statusBg.implicitHeight + statusBg.anchors.topMargin * 2
+                topMargin: statusBg.visible ? statusBg.implicitHeight + statusBg.anchors.topMargin * 2 : 8
 
                 touchpadScrollFactor: Config.options.interactions.scrolling.touchpadScrollFactor * 1.4
                 mouseScrollFactor: Config.options.interactions.scrolling.mouseScrollFactor * 1.4
@@ -390,16 +433,79 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                         Ai.messageByID[modelData];
                     }
                     messageInputField: root.inputField
+                    copyText: root.pasteable(messageData?.content ?? "")
                 }
             }
 
-            PagePlaceholder {
+            ColumnLayout { // Empty state: things to start, not commands to learn
                 z: 2
-                shown: Ai.messageIDs.length === 0
-                icon: "neurology"
-                title: Translation.tr("Large language models")
-                description: Translation.tr("Type /key to get started with online models\nCtrl+O to expand sidebar\nCtrl+P to pin sidebar\nCtrl+D to detach sidebar")
-                shape: MaterialShape.Shape.PixelCircle
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: 12
+                spacing: 8
+                opacity: Ai.messageIDs.length === 0 ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity {
+                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                }
+
+                StyledText {
+                    Layout.leftMargin: 4
+                    Layout.bottomMargin: 8
+                    text: Ai.coaching ? Translation.tr("What should the agent do?") : Translation.tr("What do you need?")
+                    font {
+                        family: Appearance.font.family.title
+                        pixelSize: Appearance.font.pixelSize.huge
+                        variableAxes: Appearance.font.variableAxes.title
+                    }
+                    color: Appearance.colors.colOnLayer1
+                }
+                StarterButton {
+                    visible: !Ai.coaching
+                    symbol: "edit_note"
+                    title: Translation.tr("Sharpen a prompt")
+                    hint: Translation.tr("Turn a rough idea into one Claude gets right first time")
+                    onClicked: root.toggleMode()
+                }
+                StarterButton {
+                    visible: !Ai.coaching
+                    symbol: "content_paste"
+                    title: Translation.tr("Explain what I copied")
+                    hint: Translation.tr("Fills the box so you can check it before sending")
+                    onClicked: root.explainClipboard()
+                }
+                StyledText { // Coach: show the shape of a good answer
+                    visible: Ai.coaching
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 4
+                    Layout.bottomMargin: 8
+                    wrapMode: Text.Wrap
+                    lineHeight: 1.25
+                    text: Translation.tr("Type it roughly. You get back:\n\nProblem: what you see\nWant: what it should do\nDon't touch: what must stay\nDone when: how to check it")
+                    font.pixelSize: Appearance.font.pixelSize.small
+                    color: "#8a8a8a"
+                }
+                StarterButton {
+                    visible: Ai.savedChats.some(file => file.endsWith("/lastSession.json"))
+                    symbol: "history"
+                    title: Translation.tr("Continue last chat")
+                    hint: Translation.tr("Pick up where you left off")
+                    onClicked: {
+                        Ai.loadChat("lastSession");
+                        messageInputField.forceActiveFocus();
+                    }
+                }
+                StyledText {
+                    Layout.leftMargin: 4
+                    Layout.topMargin: 8
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: Translation.tr("Shift+Tab  switch mode   ·   Ctrl+Shift+C  copy answer\nCtrl+O  widen   ·   Ctrl+P  pin   ·   /  commands")
+                    lineHeight: 1.3
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    color: "#8a8a8a"
+                }
             }
 
             ScrollToBottomButton {
@@ -510,7 +616,7 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                     Layout.fillWidth: true
                     padding: 10
                     color: activeFocus ? Appearance.m3colors.m3onSurface : Appearance.m3colors.m3onSurfaceVariant
-                    placeholderText: Translation.tr('Message the model... "%1" for commands').arg(root.commandPrefix)
+                    placeholderText: Ai.coaching ? Translation.tr("Paste a rough prompt...") : Translation.tr("Ask anything...")
 
                     background: null
 
@@ -630,7 +736,13 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                     }
 
                     Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Tab) {
+                        if (event.key === Qt.Key_Backtab) {
+                            root.toggleMode();
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_C && (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier)) {
+                            root.copyLastAnswer();
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_Tab) {
                             suggestions.acceptSelectedWord();
                             event.accepted = true;
                         } else if (event.key === Qt.Key_Up && suggestions.visible) {
@@ -727,59 +839,66 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                 anchors.rightMargin: 5
                 spacing: 4
 
-                property var commandsShown: [
-                    {
-                        name: "",
-                        sendDirectly: false,
-                        dontAddSpace: true
-                    },
-                    {
-                        name: "clear",
-                        sendDirectly: true
-                    },
-                ]
-
-                ApiInputBoxIndicator {
-                    // Model indicator
-                    icon: "api"
-                    text: Ai.getModel().name
-                    tooltipText: Translation.tr("Current model: %1\nSet it with %2model MODEL").arg(Ai.getModel().name).arg(root.commandPrefix)
-                }
-
-                ApiInputBoxIndicator {
-                    // Tool indicator
-                    icon: "service_toolbox"
-                    text: Ai.currentTool.charAt(0).toUpperCase() + Ai.currentTool.slice(1)
-                    tooltipText: Translation.tr("Current tool: %1\nSet it with %2tool TOOL").arg(Ai.currentTool).arg(root.commandPrefix)
+                ButtonGroup { // Mode switch
+                    spacing: 2
+                    Repeater {
+                        model: [
+                            { mode: "ask", icon: "chat", name: Translation.tr("Ask"), tip: Translation.tr("Normal chat") },
+                            { mode: "coach", icon: "edit_note", name: Translation.tr("Coach"), tip: Translation.tr("Rewrite my rough prompt") }
+                        ]
+                        delegate: SelectionGroupButton {
+                            required property var modelData
+                            required property int index
+                            leftmost: index === 0
+                            rightmost: index === 1
+                            verticalPadding: 5
+                            horizontalPadding: 10
+                            buttonIcon: modelData.icon
+                            buttonText: modelData.name
+                            toggled: Ai.mode === modelData.mode
+                            onClicked: {
+                                Ai.setMode(modelData.mode);
+                                messageInputField.forceActiveFocus();
+                            }
+                            StyledToolTip {
+                                text: modelData.tip + " (Shift+Tab)"
+                            }
+                        }
+                    }
                 }
 
                 Item {
                     Layout.fillWidth: true
                 }
 
-                ButtonGroup {
-                    // Command buttons
-                    padding: 0
+                ApiInputBoxIndicator { // Model; the rarely needed numbers live in its tooltip
+                    icon: "api"
+                    text: Ai.getModel()?.name ?? ""
+                    tooltipText: Translation.tr("Change with /model").concat(
+                        "\n", Translation.tr("Tool: %1 (/tool)").arg(Ai.coaching ? "none" : Ai.currentTool),
+                        "\n", Translation.tr("Temperature: %1 (/temp)").arg(Ai.temperature.toFixed(1)),
+                        Ai.tokenCount.total > 0 ? "\n" + Translation.tr("Tokens: %1").arg(Ai.tokenCount.total) : "")
+                }
 
-                    Repeater {
-                        // Command buttons
-                        model: commandButtonsRow.commandsShown
-                        delegate: ApiCommandButton {
-                            property string commandRepresentation: `${root.commandPrefix}${modelData.name}`
-                            buttonText: commandRepresentation
-                            downAction: () => {
-                                if (modelData.sendDirectly) {
-                                    root.handleInput(commandRepresentation);
-                                } else {
-                                    messageInputField.text = commandRepresentation + (modelData.dontAddSpace ? "" : " ");
-                                    messageInputField.cursorPosition = messageInputField.text.length;
-                                    messageInputField.forceActiveFocus();
-                                }
-                                if (modelData.name === "clear") {
-                                    messageInputField.text = "";
-                                }
-                            }
-                        }
+                RippleButton {
+                    visible: Ai.messageIDs.length > 0
+                    implicitWidth: 34
+                    implicitHeight: 34
+                    buttonRadius: Appearance.rounding.small
+                    borderWidth: 0
+                    onClicked: {
+                        Ai.clearMessages();
+                        messageInputField.forceActiveFocus();
+                    }
+                    contentItem: MaterialSymbol {
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: "add"
+                        iconSize: 22
+                        color: Appearance.colors.colOnLayer2
+                    }
+                    StyledToolTip {
+                        text: Translation.tr("New chat (Ctrl+Shift+O)")
                     }
                 }
             }

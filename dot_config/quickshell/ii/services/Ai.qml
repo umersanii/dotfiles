@@ -38,6 +38,26 @@ Singleton {
         }
         return prompt;
     }
+    // "ask": normal chat. "coach": rewrites a rough prompt for a coding agent, with tools off.
+    readonly property string mode: Persistent.states?.ai?.mode === "coach" ? "coach" : "ask"
+    readonly property bool coaching: mode === "coach"
+    function setMode(newMode) {
+        Persistent.states.ai.mode = newMode === "coach" ? "coach" : "ask";
+    }
+    FileView {
+        id: coachPromptFile
+        path: `${Directories.defaultAiPrompts}/Coach.md`
+        watchChanges: true
+        onFileChanged: reload()
+    }
+
+    IpcHandler {
+        target: "ai"
+        function mode(name: string): void { root.setMode(name); }
+        function newChat(): void { root.clearMessages(); }
+        function loadChat(name: string): void { root.loadChat(name); }
+    }
+
     // property var messages: []
     property var messageIDs: []
     property var messageByID: ({})
@@ -676,7 +696,7 @@ Singleton {
             const endpoint = root.currentApiStrategy.buildEndpoint(model);
             const messageArray = root.messageIDs.map(id => root.messageByID[id]);
             const filteredMessageArray = messageArray.filter(message => message.role !== Ai.interfaceRole);
-            const data = root.currentApiStrategy.buildRequestData(model, filteredMessageArray, root.systemPrompt, root.temperature, root.tools[model.api_format][root.currentTool], root.pendingFilePath);
+            const data = root.currentApiStrategy.buildRequestData(model, filteredMessageArray, root.coaching ? coachPromptFile.text() : root.systemPrompt, root.temperature, root.tools[model.api_format][root.coaching ? "none" : root.currentTool], root.pendingFilePath);
             // console.log("[Ai] Request data: ", JSON.stringify(data, null, 2));
 
             let requestHeaders = {
@@ -951,13 +971,10 @@ Singleton {
             // console.log(saveContent)
             const saveData = JSON.parse(saveContent)
             root.clearMessages()
-            root.messageIDs = saveData.map((_, i) => {
-                return i
-            })
-            // console.log(JSON.stringify(messageIDs))
+            const byID = {};
             for (let i = 0; i < saveData.length; i++) {
                 const message = saveData[i];
-                root.messageByID[i] = root.aiMessageComponent.createObject(root, {
+                byID[`loaded-${i}`] = aiMessageComponent.createObject(root, {
                     "role": message.role,
                     "rawContent": message.rawContent,
                     "content": message.rawContent,
@@ -971,10 +988,13 @@ Singleton {
                     "annotationSources": message.annotationSources,
                     "functionName": message.functionName,
                     "functionCall": message.functionCall,
-                    "functionResponse": message.functionResponse,
-                    "visibleToUser": message.visibleToUser,
+                    "functionResponse": message.functionResponse ?? "",
+                    "visibleToUser": message.visibleToUser ?? true,
                 });
             }
+            // Last, so the list only builds once every message exists
+            root.messageByID = byID;
+            root.messageIDs = Object.keys(byID);
         } catch (e) {
             console.log("[AI] Could not load chat: ", e);
         } finally {
