@@ -12,6 +12,7 @@ Prints one JSON object per line:
   {"state": "searching" | "none"}
   {"state": "found", "sheet": FILE, "tiles": [ACROSS, DOWN]}
   {"line": N}     tile N of the sheet starts now; -1 = nothing to show
+  {"sung": [A, B]}  the word from A to B (0..1 in reading order) is sung now
 
 Songs played in Metrolist use the lyrics it has saved, if they are timed; its database is only read.
 It saves them when its lyrics view is opened. Everything else comes from lrclib.net: title and
@@ -29,6 +30,7 @@ LOOKS = 1                    # raise when letters are shaped differently: old on
 COLS, ROWS = 240, 34         # part of the wallpaper's grid that holds words: the sky
 ACROSS = 2                   # tiles side by side in a sheet
 W, H = 16, 24                # working pixels per character
+SOON = 0.10                  # seconds a word lights up early, for the way to the screen
 LEAD = 0.35                  # seconds a line starts early, so it stands when it is sung
 
 EDGE = "/\\|_-=.~,:;'\"`()[]<>LJTY7VvoxiljrdbqpPFdg^+*"
@@ -316,6 +318,44 @@ def tile(text):
     return out
 
 
+def spans(text):
+    """[(from, to)] of every word on its tile, 0..1 in reading order as in tile()."""
+    f, lines = layout(text)
+    total, before, out = max(1, sum(len(f.line(l)[0]) for l in lines)) if lines else 1, 0, []
+    for l in lines:
+        full, words = len(f.line(l)[0]), l.split()
+        # Joined scripts are drawn as a whole: their words are placed by their letters
+        wide = [len(f.line(w)[0]) for w in words] if isinstance(f, Face) else [full * len(w) / len(l) for w in words]
+        gap = (full - sum(wide)) / max(1, len(words) - 1)
+        x = 0
+        for w in wide:
+            out.append((round((before + max(0, x - gap / 2)) / total, 4), round((before + min(full, x + w + gap / 2)) / total, 4)))
+            x += w + gap
+        before += full
+    return out
+
+
+def sung(lines):
+    """Seconds at which each word of each line is sung, estimated where they are not known.
+
+    lines: [(second, text, end or None, word seconds or None)]"""
+    size = lambda w: 2 + len(re.sub(r"\W", "", w))
+    ends = [min([x for x in (end, lines[i + 1][0] if i + 1 < len(lines) else None) if x and x > t] or [t + 5]) for i, (t, _, end, _) in enumerate(lines)]
+    paces = sorted((e - t) / sum(map(size, x.split())) for (t, x, _, _), e in zip(lines, ends) if len(x.split()) > 2)
+    # Lines that follow each other closely show how fast the singer is; the others end in a pause
+    pace = paces[len(paces) * 2 // 5] if paces else .11
+    out = []
+    for (t, x, end, known), e in zip(lines, ends):
+        words = x.split()
+        if known and len(known) == len(words):
+            out.append(known)
+            continue
+        letters = np.cumsum([0] + [size(w) for w in words])
+        whole = letters[-1] or 1
+        out.append([t + float(n) / whole * min((e - t) * .95, whole * pace * 1.15) for n in letters[:-1]])
+    return out
+
+
 def write_sheet(texts):
     """All different lines of a song in one picture. Returns its name and size in tiles."""
     down = -(-len(texts) // ACROSS)
@@ -334,6 +374,7 @@ def write_sheet(texts):
         part.replace(name)
         for old in sorted(CACHE.glob("sheet-*.png"), key=lambda p: p.stat().st_mtime)[:-40]:
             old.unlink(missing_ok=True)
+            old.with_suffix(".json").unlink(missing_ok=True)
     os.utime(name)
     return str(name), [ACROSS, down]
 
@@ -431,18 +472,34 @@ def fetch(title, artist, seconds):
 
 
 def read_saved(text):
-    """[(second, text, end or None)] from what Metrolist keeps: JSON, or LRC with ends and word times."""
+    """[(second, text, end or None, [second of each word] or None)] from what Metrolist keeps: JSON,
+    or LRC with ends and word times."""
+    def whole(parts):
+        """Second of each word, from [(second, piece of text)]: a word may come in several pieces."""
+        out, open_ = [], False
+        for t, piece in parts:
+            for bit in re.findall(r"\s+|\S+", piece):
+                if bit.isspace():
+                    open_ = False
+                elif not open_:
+                    out.append(t)
+                    open_ = True
+        return out or None
+
     if text.lstrip().startswith("{"):
-        return [(x["startMs"] / 1000, x.get("text") or "", x["endMs"] / 1000 if x.get("endMs") else None)
+        return [(x["startMs"] / 1000, x.get("text") or "", x["endMs"] / 1000 if x.get("endMs") else None,
+                 whole([(w["startMs"] / 1000, w.get("text") or "") for w in x.get("words") or [] if w.get("startMs") is not None]))
                 for x in json.loads(text).get("lines", []) if x.get("startMs") is not None]
     second = lambda t: int(t.split(":")[0]) * 60 + float(t.split(":")[1])
     lines = []
     for l in text.splitlines():
         m = re.match(r"\s*\[(\d+:\d+(?:\.\d+)?)(?:~(\d+:\d+(?:\.\d+)?))?\](.*)", l)
         if m:
-            words = re.sub(r"<\d+:[\d.]+>", "", m[3])
             # [Music] and the like: sounds, not words
-            lines.append((second(m[1]), re.sub(r"^\s*(\[[^\]]*\]|\{[^}]*\})\s*", "", words), second(m[2]) if m[2] else None))
+            inner = re.sub(r"\[[^\]]*\]|\{[^}]*\}|(?<![\w<~])>>+", "", m[3])
+            words = re.sub(r"<\d+:[\d.]+>", "", inner)
+            parts = [(second(t), piece) for t, piece in re.findall(r"<(\d+:[\d.]+)>([^<]*)", inner)]
+            lines.append((second(m[1]), words, second(m[2]) if m[2] else None, whole(parts)))
     return lines
 
 
@@ -456,8 +513,9 @@ def saved(title, seconds):
         finally:
             db.close()
         for text, offset, source, chosen in found:
-            lines = [(max(0, t - offset / 1000), re.sub(r"\s+", " ", x).strip(), e and e - offset / 1000) for t, x, e in read_saved(text)]
-            if sum(1 for _, x, _ in lines if x) > 1:
+            lines = [(max(0, t - offset / 1000), re.sub(r"\s+", " ", x).strip(), e and e - offset / 1000, w and [n - offset / 1000 for n in w])
+                     for t, x, e, w in read_saved(text)]
+            if sum(1 for _, x, *_ in lines if x) > 1:
                 # Subtitles belong to the very video. Others may be of the original although this is a
                 # slowed upload; some tell the length they were made for.
                 made = json.loads(text).get("song", {}).get("durationMs") if text.lstrip().startswith("{") else None
@@ -492,25 +550,34 @@ def song(title, artist, seconds, own=None):
         last = lambda l: max((x[0] for x in l if x[1]), default=0)
         if not lines or abs(last(own[0]) / max(1, last(lines)) - 1) < .04:
             return draw(own[0])
-    return draw([(t, x, None) for t, x in lines])
+    return draw([(t, x, None, None) for t, x in lines])
 
 
 def draw(lines):
-    clean = [(t, "" if re.fullmatch(r"[\W_]*", x) else x.strip("♪♫ "), e) for t, x, e in lines]
-    texts = list(dict.fromkeys(x for _, x, _ in clean if x))
+    clean = [(t, "" if re.fullmatch(r"[\W_]*", x) else x.strip("♪♫ "), e, w) for t, x, e, w in lines]
+    texts = list(dict.fromkeys(x for _, x, *_ in clean if x))
     if not texts:
         return None
-    times, tiles = [], []
-    for i, (t, x, end) in enumerate(clean):
+    times, tiles, words = [], [], []  # words: [(second, from, to)] of each entry
+    sheet, size = write_sheet(texts)
+    where = Path(sheet).with_suffix(".json")  # joined scripts take a while, so it is kept
+    try:
+        places = json.loads(where.read_text())
+    except (OSError, ValueError):
+        places = {x: spans(x) for x in texts}
+        where.write_text(json.dumps(places, ensure_ascii=False))
+    said = sung(clean)
+    for i, (t, x, end, _) in enumerate(clean):
         times.append(max(0, t - LEAD))
         tiles.append(texts.index(x) if x else -1)
+        words.append([(n - SOON, *at) for n, at in zip(said[i], places.get(x, []))])
         after = clean[i + 1][0] if i + 1 < len(clean) else t + 12
         stay = max(2, end - t + 1) if end else max(6, 2 + len(x) * .18)
         if x and after - t > stay + 4:  # a long pause: do not leave the line hanging
             times.append(t + stay)
             tiles.append(-1)
-    sheet, size = write_sheet(texts)
-    return dict(times=times, tiles=tiles, sheet=sheet, size=size)
+            words.append([])
+    return dict(times=times, tiles=tiles, words=words, sheet=sheet, size=size)
 
 
 # --- Following the player ---
@@ -566,7 +633,7 @@ def ask(player):
 
 def follow(player):
     now_playing, words, clock, shown, asked = None, None, Clock(), -1, 0
-    box, own, checked = {}, None, 0
+    box, own, checked, lit = {}, None, 0, None
     keeps = player.startswith("metrolist")
 
     def look(key, own):
@@ -619,9 +686,16 @@ def follow(player):
             mark = words["tiles"][i] if i >= 0 else -1
             if (i, mark) != shown and not (mark == -1 and shown in (-1, None)):
                 say(line=mark, at=i)
+                lit = None
             shown = (i, mark) if mark >= 0 else -1
+            sings = words["words"][i] if i >= 0 else []
+            now_lit = max((k for k, w in enumerate(sings) if w[0] <= at), default=None)
+            if now_lit is not None and (i, now_lit) != lit:
+                say(sung=sings[now_lit][1:])
+                lit = (i, now_lit)
             if i + 1 < len(words["times"]):
                 pause = words["times"][i + 1] - at
+            pause = min([pause] + [w[0] - at for w in sings if w[0] > at])
         elif words is None:
             pause = .1
         time.sleep(max(.01, min(pause, asked + 1 - time.monotonic(), 1)))
@@ -641,6 +715,10 @@ if __name__ == "__main__":
         name, size = write_sheet([sys.argv[2]])
         say(state="found", sheet=name, tiles=size)
         say(line=0, at=0)
+        time.sleep(1)
+        for at in spans(sys.argv[2]):  # as if somebody sang it
+            say(sung=at)
+            time.sleep(.45)
     elif len(sys.argv) == 2:
         follow(sys.argv[1])
     else:

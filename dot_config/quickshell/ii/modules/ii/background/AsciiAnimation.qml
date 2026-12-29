@@ -44,6 +44,10 @@ Item {
     property real wordAge: 0
     property int wordOld: -1 // tile blowing away
     property real wordGone: 0
+    property vector4d sung: Qt.vector4d(-1, -1, -1, -1) // the word sung now (from, to in reading order) and the one before
+    property real sungAge: 0 // seconds
+    property color wordTint: "white"
+    property real beatPower: 1 // 0..1, strength of the last beat
     property real lean: 0 // -1 moonrise .. 1 moonset: the meadow shifts against the sky
     property point pan: Qt.point(0, 0) // viewpoint, -1..1: near things move more than far ones
 
@@ -53,6 +57,7 @@ Item {
     Behavior on leafAmount { NumberAnimation { duration: 4000 } }
     Behavior on leafColor { ColorAnimation { duration: 4000 } }
     Behavior on leafShade { ColorAnimation { duration: 4000 } }
+    Behavior on wordTint { ColorAnimation { duration: 1500 } }
     Behavior on fog { NumberAnimation { duration: 4000 } }
     Behavior on hail { NumberAnimation { duration: 4000 } }
     Behavior on heat { NumberAnimation { duration: 4000 } }
@@ -132,7 +137,7 @@ Item {
         property var letters: letterImage
         wordNow: root.wordsReady ? root.wordNow : -1
         wordOld: root.wordsReady ? root.wordOld : -1
-        fragmentShader: Qt.resolvedUrl("shaders/ascii-moonlit.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/ascii-karaoke.frag.qsb")
     }
 
     // Bloom: the bright parts of a small copy of the picture, blurred and added as light.

@@ -242,6 +242,10 @@ Variants {
                     wordAge: WallpaperWind.wordAge
                     wordOld: WallpaperWind.wordOld
                     wordGone: WallpaperWind.wordGone
+                    sung: WallpaperWind.sung
+                    sungAge: WallpaperWind.sungAge
+                    wordTint: WallpaperWind.wordTint
+                    beatPower: WallpaperWind.beatPower
                     fog: WallpaperWind.fog
                     scene: WallpaperWind.scene
                     leafAmount: WallpaperWind.leaves.amount

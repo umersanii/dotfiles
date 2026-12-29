@@ -231,6 +231,10 @@ Singleton {
     property real wordAge: 0
     property int wordOld: -1
     property real wordGone: 0
+    property vector4d sung: noWord // the word sung now: from, to in reading order (0..1), and the one before
+    readonly property vector4d noWord: Qt.vector4d(-1, -1, -1, -1)
+    property real sungAge: 0
+    readonly property color wordTint: Appearance.m3colors.m3primary
     property var nextSheet: null // waits until the last words of the song before are gone
     property int nextWord: -1
     property string previewText: ""
@@ -256,7 +260,14 @@ Singleton {
                 onRead: line => {
                     const news = JSON.parse(line);
                     if (news.state) root.lyrics = news.state;
-                    if (news.sheet) root.nextSheet = news;
+                    if (news.sheet) {
+                        root.nextSheet = news;
+                        root.sung = root.noWord;
+                    }
+                    if (news.sung) {
+                        root.sung = Qt.vector4d(news.sung[0], news.sung[1], root.sung.x, root.sung.y);
+                        root.sungAge = 0;
+                    }
                     if (news.line === undefined) return;
                     if (root.nextSheet) root.nextWord = news.line;
                     else root.write(news.line);
@@ -274,6 +285,7 @@ Singleton {
             wordGone = 0;
         }
         wordNow = tile;
+        sung = noWord;
         wordAge = wordOld >= 0 ? -0.15 : 0; // the words before let go first
     }
     Timer {
@@ -287,12 +299,16 @@ Singleton {
     property bool previewBirds: false
     property real beat: 1000  // seconds since the last beat
     property real lastBeat: 0
+    property real beatPower: 1 // 0..1, how strong it was
     Process { // listens for the beat, only while there are words or birds to move with it
         running: root.singing && (root.lyrics === "found" || root.flock) && root.players > 0 && !root.covered
         environment: ({ OMP_NUM_THREADS: "1", OPENBLAS_NUM_THREADS: "1" })
         command: ["setpriv", "--pdeathsig", "TERM", "python3", `${Quickshell.env("HOME")}/.config/hypr/hyprland/scripts/music-beats.py`]
         stdout: SplitParser {
-            onRead: root.lastBeat = Date.now()
+            onRead: strength => {
+                root.lastBeat = Date.now();
+                root.beatPower = 0.35 + 0.65 * (Number(strength) || 0);
+            }
         }
     }
     readonly property bool singing: MusicColors.singing || previewBirds
@@ -426,7 +442,7 @@ Singleton {
         }
         function state(): string {
             return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
-                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, lyrics: root.lyrics, singer: root.singer, word: root.wordNow, wordAge: root.wordAge, birds: root.birds, flee: root.flee, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, integrated: root.integrated, onBattery: UPower.onBattery, fps: 1000 / root.frameTime });
+                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, lyrics: root.lyrics, singer: root.singer, word: root.wordNow, wordAge: root.wordAge, sung: [root.sung.x, root.sung.y], sungAge: root.sungAge, beatPower: root.beatPower, birds: root.birds, flee: root.flee, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, integrated: root.integrated, onBattery: UPower.onBattery, fps: 1000 / root.frameTime });
         }
     }
 
@@ -479,13 +495,16 @@ Singleton {
             if (root.flee > 3.4) root.flee = root.birds = 0;
             else if (root.flock || root.flee > 0) root.birds += dt;
             if (root.wordNow >= 0) root.wordAge += dt;
+            root.sungAge = Math.min(1000, root.sungAge + dt);
             if (root.wordOld >= 0 && (root.wordGone += dt) > 1.7) root.wordOld = -1;
             if (root.nextSheet && root.wordNow < 0 && root.wordOld < 0) {
                 const next = root.nextWord;
                 root.wordSheet = root.nextSheet.sheet;
                 root.wordTiles = Qt.point(root.nextSheet.tiles[0], root.nextSheet.tiles[1]);
                 root.nextSheet = null;
+                const word = root.sung; // may have come before the sheet was in use
                 root.write(next);
+                root.sung = word;
             }
         }
     }

@@ -42,6 +42,10 @@ ShaderEffect {
     property real wordOld: from.wordOld
     property real wordGone: from.wordGone
     property vector2d wordTiles: Qt.vector2d(from.wordTiles.x, from.wordTiles.y)
+    property vector4d sung: from.sung
+    property real sungAge: from.sungAge
+    property color wordTint: from.wordTint
+    property real beatPower: from.beatPower
     property real glyphs: from.meta.glyphs
     property vector2d grid: Qt.vector2d(from.meta.cols, from.meta.rows)
     property vector2d tiles: Qt.vector2d(from.meta.tilesX, from.meta.tilesY)

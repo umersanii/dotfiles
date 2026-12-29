@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 music-beats: listens to what the computer plays and prints a line for every beat, with its
-strength (0..1). Used by quickshell (services/WallpaperWind.qml) for the birds. Nothing is
+strength (0..1). Used by quickshell (services/WallpaperWind.qml) for the lyrics and the birds. Nothing is
 recorded: each 23 ms of sound is looked at once and dropped.
 
   music-beats.py       listen to the default output
@@ -42,7 +42,7 @@ def beats(stream):
             if n % 8 == 0 or peak is None:
                 past = np.array(rises)
                 usual, spread, peak = np.median(past), past.std(), np.percentile(past, 97)
-            if rise > max(0.35, usual + 1.3 * spread, 0.5 * peak) and t - last > SHORTEST:
+            if rise > max(0.30, usual + 1.0 * spread, 0.38 * peak) and t - last > SHORTEST:
                 last = t
                 yield t, min(1.0, rise / max(peak, 0.8))
         rises.append(rise)
