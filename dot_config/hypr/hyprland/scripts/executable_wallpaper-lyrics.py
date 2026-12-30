@@ -381,6 +381,86 @@ def write_sheet(texts):
 
 # --- Finding the words ---
 
+INDIC = re.compile("[\u0900-\u0d7f]")   # Hindi script and its relatives
+LETTERS = dict(zip("कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळऩऱ",
+                   "k kh g gh n ch chh j jh n t th d dh n t th d dh n p ph b bh m y r l v sh sh s h l n r".split()))
+DOTTED = {"क": "q", "ख": "kh", "ग": "gh", "ज": "z", "ड": "r", "ढ": "rh", "फ": "f"}
+SIGNS = dict(zip("ािीुूृेैोौॅॉॆॊ", "aa i ee u oo ri e ai o au e o e o".split()))
+VOWELS = dict(zip("अआइईउऊऋएऐओऔऍऑऎऒ", "a aa i ee u oo ri e ai o au e o e o".split()))
+USUAL = {"में": "mein", "नहीं": "nahin", "ये": "yeh", "यह": "yeh", "वो": "woh", "वह": "woh", "पे": "pe", "ॐ": "om"}
+
+
+def is_hindi(lines):
+    return any(INDIC.search(l[1]) for l in lines)
+
+
+def roman(text):
+    """Hindi script in Latin letters, the way people type it. Every word stays one word."""
+    def word(m):
+        w = m[0]
+        if w in USUAL:
+            return USUAL[w]
+        out = []  # [consonants, vowel, nasal]; vowel None = the unwritten a
+        for c in w:
+            if c in LETTERS:
+                if out and out[-1][1] == "":  # joined to the one before
+                    before = out[-1][0]
+                    out[-1][0] = "gy" if (before, c) == ("j", "ञ") else before + ("w" if c == "व" else LETTERS[c])
+                    out[-1][1] = None
+                else:
+                    out.append([LETTERS[c], None, "", c])
+                out[-1][3] = c
+            elif c == "़" and out:
+                old = LETTERS.get(out[-1][3], "")
+                if out[-1][3] in DOTTED:
+                    out[-1][0] = out[-1][0][:len(out[-1][0]) - len(old)] + DOTTED[out[-1][3]]
+            elif c == "्" and out:
+                out[-1][1] = ""
+            elif c in SIGNS and out:
+                out[-1][1] = SIGNS[c]
+            elif c in VOWELS:
+                out.append(["", VOWELS[c], "", c])
+            elif c in "ंँ" and out:
+                out[-1][2] = "n"
+        # The unwritten a is silent at the end, and between two syllables that can do without it
+        if len(out) > 1 and out[-1][1] is None and not out[-1][2]:
+            out[-1][1] = ""
+        single = lambda x: x[0] in ("", *LETTERS.values(), *DOTTED.values())
+        for i in range(len(out) - 2, 0, -1):
+            x, before, after = out[i], out[i - 1], out[i + 1]
+            if x[1] is None and not x[2] and x[0] and single(x) and single(after) and after[0] and after[1] != "" and before[1] != "" and not before[2]:
+                x[1] = ""
+        done = ""
+        for i, (a, v, n, _) in enumerate(out):
+            v = "a" if v is None else v
+            if i == len(out) - 1 and not n and a:
+                v = {"aa": "a", "ee": "i", "oo": "u"}.get(v, v)
+            elif i == len(out) - 1 and not n:
+                v = {"ee": "i", "oo": "u"}.get(v, v)
+            if n and i + 1 < len(out) and out[i + 1][0][:1] in ("p", "b", "m"):
+                n = "m"
+            done += a + v + n
+        return done
+
+    if not INDIC.search(text):
+        return text
+    # The other scripts of India have the same letters in the same places
+    text = re.sub("[\u0980-\u0d7f]", lambda m: {"\u0a70": "ं", "\u0a71": ""}.get(m[0], chr(0x900 + ord(m[0]) % 0x80)), unicodedata.normalize("NFC", text))
+    text = unicodedata.normalize("NFKC", text).translate({0x964: ".", 0x965: ".", **{0x966 + i: str(i) for i in range(10)}})
+    text = INDIC.sub("", re.sub("[\u0900-\u097f]+", word, text))
+    return text[:1].upper() + text[1:]
+
+
+def with_words(lines, own):
+    """Lines from lrclib, with the word times Metrolist has for them where it is clearly the same line."""
+    out = []
+    for t, x in lines:
+        o = min(own, key=lambda o: abs(o[0] - t))
+        fits = abs(o[0] - t) <= .7 and o[3] and len(o[3]) == len(x.split())
+        out.append((o[0], x, o[2], o[3]) if fits else (t, x, None, None))
+    return sorted(out, key=lambda l: l[0])
+
+
 def is_edited(title):
     """Slowed and sped up uploads, in any wording, such as "Slowed to Perfection + reverb"."""
     return bool(re.search(r"\b(slowed|sped|speed(ed)? up|nightcore|daycore|reverb|pitched)\b", unicodedata.normalize("NFKC", title), re.I))
@@ -437,7 +517,7 @@ def fetch(title, artist, seconds):
     # Every artist by themselves: they are listed in any order, joined in any language
     people = lambda s: {p for p in map(plain, re.split(r"[,;/&+\x00]|\s(?:feat\.?|ft\.?|featuring|with|and|x|y|e|и|und|et|-)\s|\s-?ו-", s or "", flags=re.I)) if p}
     same = lambda a, b: any(p == q or (min(len(p), len(q)) > 4 and (p in q or q in p)) for p in people(a) for q in people(b))
-    broken = False
+    broken, hindi = False, None
     names = [x for x in (artist, *ls.parse_title(title)) if x]
     for song, by in ls._search_attempts(title, artist or None, edited):
         if not song:
@@ -466,12 +546,13 @@ def fetch(title, artist, seconds):
             most = count.most_common(1)[0]
             if most[1] >= .7 * len(others):
                 right = [o for o in others if most[0] in o[2]]
-        lines = timed(right, seconds, edited)
+        lines = timed([o for o in right if not is_hindi(o[1])], seconds, edited)
         if lines:
             return lines
+        hindi = hindi or timed(right, seconds, edited)
     if broken:
         raise ConnectionError
-    return None
+    return [(t, roman(x)) for t, x in hindi] if hindi else None
 
 
 def read_saved(text):
@@ -563,13 +644,16 @@ def relative(title, artist, seconds):
 
 def song(title, artist, seconds, own=None):
     """Lines and sheet of a song: {"times": [...], "tiles": [...], "sheet":, "size":}, or None."""
-    if own and own[1]:
+    hindi = own and is_hindi(own[0])  # then Urdu or Latin letters written by somebody come first
+    if own and own[1] and not hindi:
         return draw(own[0])
     name = CACHE / ("timed-" + hashlib.sha1(f"{title}|{artist}|{round(seconds)}".encode()).hexdigest()[:16] + ".json")
     try:
         lines = json.loads(name.read_text())
         if not lines and time.time() - name.stat().st_mtime > 7 * 86400:
             raise ValueError  # somebody may have added them since
+        if is_hindi(lines):
+            raise ValueError  # kept before these were avoided
     except (OSError, ValueError):
         try:
             lines = fetch(title, artist, seconds) or []
@@ -580,6 +664,8 @@ def song(title, artist, seconds, own=None):
             raise
         CACHE.mkdir(parents=True, exist_ok=True)
         name.write_text(json.dumps(lines, ensure_ascii=False))
+    if hindi:
+        return draw(with_words(lines, own[0]) if lines else own[0])
     if own:
         # Not sure about Metrolist's times: they count if they span the same as the ones worked out here,
         # or if there is nothing to compare them with
@@ -593,7 +679,8 @@ def song(title, artist, seconds, own=None):
 
 
 def draw(lines):
-    clean = [(t, "" if re.fullmatch(r"[\W_]*", x) else x.strip("♪♫ "), e, w) for t, x, e, w in lines]
+    clean = [(t, "" if re.fullmatch(r"[\W_]*", x) else x.strip("♪♫ "), e, w)
+             for t, x, e, w in ((t, roman(x), e, w) for t, x, e, w in lines)]  # never Hindi script
     texts = list(dict.fromkeys(x for _, x, *_ in clean if x))
     if not texts:
         return None
