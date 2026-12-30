@@ -412,8 +412,11 @@ def timed(entries, seconds, edited):
     if not seconds:
         return kinds[0]["lines"]
     if not edited:
-        near = [k for k in kinds if abs(k["length"] - seconds) <= 6]
-        return near[0]["lines"] if near else None  # else another version, whose times would not fit
+        # The same times are listed under several lengths: this one needs half the votes of the top one,
+        # so that a single wrong length does not count
+        fits = lambda k: sum(abs(l - seconds) <= 6 for l in k["lengths"] if l >= k["last"] - 2)
+        near = max(kinds, key=fits)
+        return near["lines"] if fits(near) * 2 >= near["votes"] else None  # else another version, whose times would not fit
     original = kinds[0]
     ratio = seconds / original["length"]
     for k in kinds[1:]:
