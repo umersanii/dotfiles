@@ -203,18 +203,6 @@ if out!=old:
                 else return
                 if (!compact) statsRoot.hide()
             }
-            function canFocus(session) { return !!(session.window || session.login) }
-
-            // ── What tells sessions apart: Claude's name for it, then where it is ──
-            function sessionName(session) {
-                return (session.name ?? "").replace(/\s+/g, " ").trim() || session.cwd.split("/").pop() || session.cwd
-            }
-            function sessionPlace(session) {
-                const where = session.workspace ? "workspace " + session.workspace.replace(/^special:/, "")
-                    : session.tty ? session.tty : ""
-                const folder = session.cwd.replace(/^\/home\/[^/]+/, "~")
-                return where ? folder + "  ·  " + where : folder
-            }
 
             // ── Compact / full toggle ───────────────────────────────────────
             property bool compact: false
@@ -236,9 +224,11 @@ if out!=old:
 
             // ── Session dot state: 0=working, 1=ready<5min, 2=stale, 3=needs you ─
             // `status` is written by Claude Code itself: busy | waiting | idle
-            // Claude brand orange: #D97757
-            readonly property color claudeColor: "#D97757"
-            readonly property color askingColor: "#4CAF50"
+            // One hue per state, on the dot and its label alike
+            readonly property color workingColor: "#D97757"   // Claude brand orange
+            readonly property color askingColor:  "#4CAF50"   // green: your turn
+            readonly property color readyColor:   "#4FC3F7"   // blue: just finished
+            readonly property color staleColor:   "#8a8a8a"   // grey: idle a while
             function dotState(session) {
                 const status = session?.status ?? ""
                 if (status === "waiting") return 3
@@ -258,10 +248,7 @@ if out!=old:
                 return m < 60 ? `Idle ${m}m` : `Idle ${Math.floor(m / 60)}h ${m % 60}m`
             }
             function dotColor(state) {
-                if (state === 3) return askingColor
-                if (state === 0) return claudeColor
-                if (state === 1) return Appearance.colors.colPrimary
-                return Appearance.colors.colOutline
+                return [workingColor, readyColor, staleColor, askingColor][state]
             }
 
             // ── Filtered stat values (single pass) ──────────────────────────
@@ -404,7 +391,7 @@ if out!=old:
                 radius:       Appearance.rounding.windowRounding
 
                 // ── Size ───────────────────────────────────────────────────
-                implicitWidth:  statsRoot.compact ? 340 : mainColumn.implicitWidth + 48
+                implicitWidth:  statsRoot.compact ? 300 : mainColumn.implicitWidth + 48
                 implicitHeight: statsRoot.compact ? compactCol.implicitHeight + 20 : mainColumn.implicitHeight + 32
 
                 // ── Position: top-right corner by default, draggable via header ─
@@ -550,86 +537,80 @@ if out!=old:
                     // Session rows
                     Repeater {
                         model: statsRoot.activeSessions
-                        delegate: Rectangle {
-                            id: compactRow
+                        delegate: ColumnLayout {
                             required property var modelData
+                            required property int index
                             property var  usage: statsRoot.usageFor(modelData.sessionId)
                             property bool hasUsage: usage !== null
                             property int  dotSt: statsRoot.dotState(modelData)
                             Layout.fillWidth: true
-                            // Room for the highlight without pushing the text in from the header's edge
-                            Layout.leftMargin: -4
-                            Layout.rightMargin: -4
-                            implicitHeight: compactRowCol.implicitHeight + 12
-                            radius: Appearance.rounding.small
-                            color: compactCardHover.hovered && statsRoot.canFocus(modelData)
-                                ? Appearance.colors.colLayer1Hover : "transparent"
+                            spacing: 4
 
-                            HoverHandler {
-                                id: compactCardHover
-                                cursorShape: statsRoot.canFocus(compactRow.modelData) ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            HoverHandler { id: compactCardHover; cursorShape: Qt.PointingHandCursor }
+                            TapHandler   { onTapped: statsRoot.focusSession(modelData) }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                Rectangle {
+                                    id: compactDot
+                                    width: 10; height: 10; radius: 5
+                                    color: statsRoot.dotColor(dotSt)
+                                    SequentialAnimation on opacity {
+                                        running: dotSt === 1
+                                        loops: Animation.Infinite
+                                        NumberAnimation { to: 0.25; duration: 700; easing.type: Easing.InOutSine }
+                                        NumberAnimation { to: 1.0;  duration: 700; easing.type: Easing.InOutSine }
+                                        onStopped: compactDot.opacity = 1
+                                    }
+                                }
+                                StyledText {
+                                    text: {
+                                        const parts = modelData.cwd.split("/")
+                                        return parts[parts.length - 1] || modelData.cwd
+                                    }
+                                    font.pixelSize: Appearance.font.pixelSize.small
+                                    font.weight: Font.Medium
+                                    color: Appearance.colors.colOnSurface
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                                StyledText {
+                                    text: statsRoot.stateLabel(modelData)
+                                    font.pixelSize: Appearance.font.pixelSize.smaller
+                                    font.weight: Font.Medium
+                                    color: statsRoot.dotColor(dotSt)
+                                }
+                                StyledText {
+                                    visible: hasUsage
+                                    text: (usage?.context_window?.used_percentage ?? 0) + "%"
+                                    font.pixelSize: Appearance.font.pixelSize.smaller
+                                    color: (usage?.context_window?.used_percentage ?? 0) > 80
+                                        ? Appearance.colors.colError
+                                        : Appearance.colors.colOnSurfaceVariant
+                                }
                             }
-                            TapHandler { onTapped: statsRoot.focusSession(compactRow.modelData) }
 
-                            ColumnLayout {
-                                id: compactRowCol
-                                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 8 }
-                                spacing: 2
+                            // Context bar
+                            StyledProgressBar {
+                                visible: hasUsage
+                                property int pct: usage?.context_window?.used_percentage ?? 0
+                                Layout.fillWidth: true
+                                value: pct / 100
+                                valueBarHeight: 4
+                                valueBarGap: 0
+                                trackColor: Appearance.colors.colLayer2
+                                highlightColor: pct > 80 ? Appearance.colors.colError
+                                    : pct > 60  ? Appearance.colors.colSecondary
+                                    : Appearance.colors.colPrimary
+                            }
 
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
-                                    Rectangle {
-                                        id: compactDot
-                                        width: 8; height: 8; radius: 4
-                                        color: statsRoot.dotColor(compactRow.dotSt)
-                                        SequentialAnimation on opacity {
-                                            running: compactRow.dotSt === 1
-                                            loops: Animation.Infinite
-                                            NumberAnimation { to: 0.25; duration: 700; easing.type: Easing.InOutSine }
-                                            NumberAnimation { to: 1.0;  duration: 700; easing.type: Easing.InOutSine }
-                                            onStopped: compactDot.opacity = 1
-                                        }
-                                    }
-                                    StyledText {
-                                        text: statsRoot.sessionName(compactRow.modelData)
-                                        textFormat: Text.PlainText
-                                        font.pixelSize: Appearance.font.pixelSize.small
-                                        font.weight: Font.Medium
-                                        // Long-idle sessions step back
-                                        color: compactRow.dotSt === 2 ? Appearance.colors.colOnSurfaceVariant
-                                            : Appearance.colors.colOnSurface
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
-                                    }
-                                    StyledText {
-                                        text: statsRoot.stateLabel(compactRow.modelData)
-                                        font.pixelSize: Appearance.font.pixelSize.smaller
-                                        color: compactRow.dotSt === 3 ? statsRoot.askingColor
-                                            : Appearance.colors.colOnSurfaceVariant
-                                    }
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: 16
-                                    spacing: 8
-                                    StyledText {
-                                        text: statsRoot.sessionPlace(compactRow.modelData)
-                                        textFormat: Text.PlainText
-                                        font.pixelSize: Appearance.font.pixelSize.smaller
-                                        color: Appearance.colors.colOutline
-                                        elide: Text.ElideMiddle
-                                        Layout.fillWidth: true
-                                    }
-                                    StyledText {
-                                        property int pct: compactRow.usage?.context_window?.used_percentage ?? 0
-                                        visible: compactRow.hasUsage
-                                        text: pct + "% context"
-                                        font.pixelSize: Appearance.font.pixelSize.smaller
-                                        color: pct > 80 ? Appearance.colors.colError : Appearance.colors.colOutline
-                                    }
-                                }
+                            // Divider between sessions
+                            Rectangle {
+                                visible: index < statsRoot.activeSessions.length - 1
+                                Layout.fillWidth: true; height: 1
+                                color: Appearance.colors.colOutlineVariant
+                                opacity: 0.5
                             }
                         }
                     }
@@ -1341,7 +1322,7 @@ if out!=old:
                                                 // Working / idle dot
                                                 Rectangle {
                                                     id: fullDot
-                                                    width: 8; height: 8; radius: 4
+                                                    width: 10; height: 10; radius: 5
                                                     color: statsRoot.dotColor(dotSt)
                                                     SequentialAnimation on opacity {
                                                         running: dotSt === 1
@@ -1352,14 +1333,13 @@ if out!=old:
                                                     }
                                                 }
 
-                                                // Claude's name for the session
+                                                // cwd
                                                 StyledText {
-                                                    text: statsRoot.sessionName(modelData)
-                                                    textFormat: Text.PlainText
+                                                    text: modelData.cwd
                                                     font.pixelSize: Appearance.font.pixelSize.normal
                                                     font.weight: Font.Medium
                                                     color: Appearance.colors.colOnSurface
-                                                    elide: Text.ElideRight
+                                                    elide: Text.ElideLeft
                                                     Layout.fillWidth: true
                                                 }
 
@@ -1367,8 +1347,8 @@ if out!=old:
                                                 StyledText {
                                                     text: statsRoot.stateLabel(modelData)
                                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                                    color: dotSt === 3 ? statsRoot.askingColor
-                                                        : Appearance.colors.colOnSurfaceVariant
+                                                    font.weight: Font.Medium
+                                    color: statsRoot.dotColor(dotSt)
                                                 }
 
                                                 // kind badge
@@ -1385,15 +1365,6 @@ if out!=old:
                                                         color: Appearance.colors.colOnSecondaryContainer
                                                     }
                                                 }
-                                            }
-
-                                            StyledText {
-                                                Layout.fillWidth: true
-                                                text: statsRoot.sessionPlace(modelData)
-                                                textFormat: Text.PlainText
-                                                font.pixelSize: Appearance.font.pixelSize.smaller
-                                                color: Appearance.colors.colOnSurfaceVariant
-                                                elide: Text.ElideMiddle
                                             }
 
                                             // ── Sub-info (model + started) ──
