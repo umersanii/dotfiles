@@ -7,6 +7,7 @@ import QtQuick.Layouts
 Rectangle {
     id: row
     property string title
+    property color  tint: Appearance.colors.colOnSurface   // of the title; matches the statusline
     property string detail
     property string folder
     property string status
@@ -53,7 +54,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 font.pixelSize: Appearance.font.pixelSize.normal
                 font.weight: Font.Medium
-                color: Appearance.colors.colOnSurface
+                color: row.tint
                 elide: Text.ElideRight
             }
             StyledText {

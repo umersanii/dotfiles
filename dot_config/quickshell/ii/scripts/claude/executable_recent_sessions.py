@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Print the most recent Claude Code sessions as JSON, newest first.
 
-Each: {id, title, prompt, cwd, at} where `at` is the last activity in ms.
+Each: {id, title, named, prompt, cwd, at, tint} where `at` is the last activity in ms,
+`named` is the /rename title if any, and `tint` matches the session's statusline.
 Sessions nobody typed in, and ones whose folder is gone, are left out.
 """
 import json
@@ -10,9 +11,11 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from session_tint import tint
+
 LIMIT = int(sys.argv[1]) if len(sys.argv) > 1 else 30
 PROJECTS = Path.home() / ".claude" / "projects"
-CACHE = Path.home() / ".cache" / "claude-stats" / "recent-sessions.json"
+CACHE = Path.home() / ".cache" / "claude-stats" / "recent-sessions-2.json"
 
 
 def record(mm, key, last=True):
@@ -33,13 +36,14 @@ def read(path):
         prompt = record(mm, b'"type":"last-prompt"').get("lastPrompt")
         if not prompt:
             return None
-        title = (record(mm, b'"type":"custom-title"').get("customTitle")
-                 or record(mm, b'"type":"ai-title"').get("aiTitle") or prompt)
+        named = record(mm, b'"type":"custom-title"').get("customTitle") or ""
+        title = (named or record(mm, b'"type":"ai-title"').get("aiTitle") or prompt)
         stamp = record(mm, b'"timestamp":"').get("timestamp")
         at = datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() if stamp else path.stat().st_mtime
         return {
             "id": path.stem,
             "title": " ".join(title.split())[:200],
+            "named": named,
             "prompt": " ".join(prompt.split())[:300],
             # The folder it started in: `claude --resume` only finds it from there.
             "cwd": record(mm, b'"cwd":"', last=False).get("cwd", ""),
@@ -73,7 +77,8 @@ def main():
             continue
         fresh[str(p)] = [mtime, item]
         if item and item["cwd"] and Path(item["cwd"]).is_dir():
-            out.append(item)
+            # Looked up each time rather than cached: a hue can be handed out later.
+            out.append({**item, "tint": tint(item["named"], item["cwd"])})
     if fresh != cache:
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         tmp = CACHE.with_suffix(".tmp")

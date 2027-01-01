@@ -116,7 +116,10 @@ Scope {
             Process {
                 id: sessionsProc
                 command: ["python3", "-c", "
-import json,glob,os,subprocess
+import json,glob,os,subprocess,sys
+sys.path.insert(0,sys.argv[1])
+try: from session_tint import tint
+except Exception: tint=lambda name,folder: ''
 try:
     _prev=json.load(open('/tmp/claude-sessions.json'))
     _ecache={s['pid']:s.get('email','') for s in _prev if 'pid' in s}
@@ -168,6 +171,7 @@ for f in glob.glob(base+'/sessions/*.json'):
         if not alive(s): continue
         s['email']=get_email(s.get('pid',0))
         s.update(locate(s['pid']))
+        s['tint']=tint(s.get('name','') if s.get('nameSource')=='user' else '',s.get('cwd',''))
         result.append(s)
     except: pass
 result.sort(key=lambda s:s.get('startedAt',0))
@@ -180,7 +184,7 @@ if out!=old:
     tmp='/tmp/.claude-sessions.tmp'
     open(tmp,'w').write(out)
     os.replace(tmp,dst)
-"]
+", FileUtils.trimFileProtocol(`${Directories.scriptPath}/claude`)]
             }
             Timer {
                 id: sessionsRefreshTimer
@@ -603,7 +607,7 @@ if out!=old:
                                     }
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     font.weight: Font.Medium
-                                    color: Appearance.colors.colOnSurface
+                                    color: modelData.tint || Appearance.colors.colOnSurface   // its statusline's hue
                                     elide: Text.ElideRight
                                     Layout.fillWidth: true
                                 }
@@ -826,6 +830,7 @@ if out!=old:
                                         readonly property int ctx: statsRoot.usageFor(modelData.sessionId)?.context_window?.used_percentage ?? -1
                                         Layout.fillWidth: true
                                         title: (modelData.name ?? "").replace(/\s+/g, " ") || statsRoot.shortPath(modelData.cwd)
+                                        tint: modelData.tint || Appearance.colors.colOnSurface
                                         detail: past?.prompt ?? ""
                                         folder: statsRoot.shortPath(modelData.cwd) + (ctx >= 0 ? `  ·  ${ctx}% context` : "")
                                         status: statsRoot.stateLabel(modelData)
@@ -859,6 +864,7 @@ if out!=old:
                                                 Layout.rightMargin: 12   // clear of the scroll bar
                                                 icon: "history"
                                                 title: modelData.title
+                                                tint: modelData.tint || Appearance.colors.colOnSurface
                                                 detail: modelData.prompt
                                                 folder: statsRoot.shortPath(modelData.cwd)
                                                 status: statsRoot.timeAgo(modelData.at)
