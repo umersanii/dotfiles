@@ -72,7 +72,7 @@ MouseArea {
 
     MaterialSymbol {
         anchors.centerIn: parent
-        text: "vpn_lock"
+        text: "hub"
         iconSize: Appearance.font.pixelSize.larger
         // monochrome: white = connected, mid-grey = down
         color: root.running ? "#ffffff" : "#8a8a8a"

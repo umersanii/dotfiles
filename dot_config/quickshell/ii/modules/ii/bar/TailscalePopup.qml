@@ -28,7 +28,7 @@ StyledPopup {
         spacing: 4
 
         StyledPopupHeaderRow {
-            icon: "vpn_lock"
+            icon: "hub"
             label: "Tailscale"
         }
 

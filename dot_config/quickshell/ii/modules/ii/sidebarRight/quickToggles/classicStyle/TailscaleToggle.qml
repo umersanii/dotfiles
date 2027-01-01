@@ -6,7 +6,7 @@ import Quickshell.Io
 
 QuickToggleButton {
     id: root
-    buttonIcon: "vpn_lock"
+    buttonIcon: "hub"
     toggled: false
 
     // Each entry: { id: string, account: string }

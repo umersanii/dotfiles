@@ -8,7 +8,7 @@ import Quickshell.Io
 
 QuickToggleModel {
     id: root
-    icon: "vpn_lock"
+    icon: "hub"
     toggled: false
     available: false
 
