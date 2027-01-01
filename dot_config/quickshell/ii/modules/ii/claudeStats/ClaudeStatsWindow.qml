@@ -14,9 +14,9 @@ Scope {
     id: root
 
     readonly property var tabButtonList: [
+        { "icon": "terminal",   "name": "Sessions" },
         { "icon": "dashboard",  "name": "Overview" },
         { "icon": "monitoring", "name": "Models"   },
-        { "icon": "terminal",   "name": "Session"  },
     ]
 
     // Compact state lives outside the Loader so it survives re-creation
@@ -202,6 +202,38 @@ if out!=old:
                     Quickshell.execDetached(["loginctl", "activate", session.login])
                 else return
                 if (!compact) statsRoot.hide()
+            }
+
+            // ── Recent sessions, for picking one back up ────────────────────
+            property var recentAll: []
+            readonly property var recentSessions: {
+                const open = new Set(activeSessions.map(s => s.sessionId))
+                return recentAll.filter(s => !open.has(s.id))
+            }
+            Process {
+                id: recentProc
+                running: !statsRoot.compact
+                command: ["/usr/bin/python3", FileUtils.trimFileProtocol(`${Directories.scriptPath}/claude/recent_sessions.py`), "40"]
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        if (!text) return   // stopped early by switching to compact
+                        try { statsRoot.recentAll = JSON.parse(text) }
+                        catch (e) { console.warn("[ClaudeStats] recent sessions:", e.message) }
+                    }
+                }
+            }
+            // Opens it in a new terminal. fish stays once Claude exits, so the window doesn't vanish.
+            function resumeSession(session) {
+                Quickshell.execDetached(["kitty", "--directory", session.cwd, "fish", "-C", `claude --resume ${session.id}`])
+                statsRoot.hide()
+            }
+            function shortPath(path) { return path.replace(/^\/home\/[^/]+/, "~") }
+            function timeAgo(ms) {
+                const m = Math.floor(Math.max(0, nowMs - ms) / 60000)
+                if (m < 1)    return "just now"
+                if (m < 60)   return `${m}m ago`
+                if (m < 1440) return `${Math.floor(m / 60)}h ago`
+                return m < 2880 ? "yesterday" : `${Math.floor(m / 1440)}d ago`
             }
 
             // ── Compact / full toggle ───────────────────────────────────────
@@ -707,8 +739,9 @@ if out!=old:
                             color: Appearance.colors.colOnSurfaceVariant
                         }
 
-                        // Row 3: fun fact left, filter chips right
+                        // Row 3: fun fact left, filter chips right (stats tabs only)
                         RowLayout {
+                            visible: tabBar.currentIndex > 0
                             Layout.fillWidth: true
                             spacing: 8
                             StyledText {
@@ -767,6 +800,75 @@ if out!=old:
                         clip: true
                         implicitWidth:  760
                         implicitHeight: Math.max.apply(null, contentChildren.map(c => c.implicitHeight || 0))
+
+                        // ╔══════════════════════════════════════════════════╗
+                        // ║  Sessions page                                   ║
+                        // ╚══════════════════════════════════════════════════╝
+                        Item {
+                            implicitWidth:  swipeView.width
+                            implicitHeight: sessionCol.implicitHeight
+
+                            ColumnLayout {
+                                id: sessionCol
+                                width: parent.width
+                                spacing: 4
+
+                                StyledText {
+                                    text: statsRoot.activeSessions.length > 0 ? "Open now" : "Nothing open right now"
+                                    font.pixelSize: Appearance.font.pixelSize.small
+                                    color: Appearance.colors.colOnSurfaceVariant
+                                }
+                                Repeater {
+                                    model: statsRoot.activeSessions
+                                    delegate: SessionRow {
+                                        required property var modelData
+                                        readonly property var past: statsRoot.recentAll.find(s => s.id === modelData.sessionId)
+                                        readonly property int ctx: statsRoot.usageFor(modelData.sessionId)?.context_window?.used_percentage ?? -1
+                                        Layout.fillWidth: true
+                                        title: (modelData.name ?? "").replace(/\s+/g, " ") || statsRoot.shortPath(modelData.cwd)
+                                        detail: past?.prompt ?? ""
+                                        folder: statsRoot.shortPath(modelData.cwd) + (ctx >= 0 ? `  ·  ${ctx}% context` : "")
+                                        status: statsRoot.stateLabel(modelData)
+                                        statusColor: statsRoot.dotColor(statsRoot.dotState(modelData))
+                                        dotColor: statusColor
+                                        onPicked: statsRoot.focusSession(modelData)
+                                    }
+                                }
+
+                                StyledText {
+                                    visible: statsRoot.recentSessions.length > 0
+                                    Layout.topMargin: 12
+                                    text: "Recent  ·  click to pick up where you left off"
+                                    font.pixelSize: Appearance.font.pixelSize.small
+                                    color: Appearance.colors.colOnSurfaceVariant
+                                }
+                                StyledFlickable {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Math.min(contentHeight, 400)
+                                    contentHeight: recentCol.implicitHeight
+                                    clip: true
+                                    ColumnLayout {
+                                        id: recentCol
+                                        width: parent.width
+                                        spacing: 2
+                                        Repeater {
+                                            model: statsRoot.recentSessions
+                                            delegate: SessionRow {
+                                                required property var modelData
+                                                Layout.fillWidth: true
+                                                Layout.rightMargin: 12   // clear of the scroll bar
+                                                icon: "history"
+                                                title: modelData.title
+                                                detail: modelData.prompt
+                                                folder: statsRoot.shortPath(modelData.cwd)
+                                                status: statsRoot.timeAgo(modelData.at)
+                                                onPicked: statsRoot.resumeSession(modelData)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } // sessions page
 
                         // ╔══════════════════════════════════════════════════╗
                         // ║  Overview page                                   ║
@@ -1257,268 +1359,6 @@ if out!=old:
                                 }
                             }
                         } // models page
-
-                        // ╔══════════════════════════════════════════════════╗
-                        // ║  Session page                                    ║
-                        // ╚══════════════════════════════════════════════════╝
-                        Item {
-                            implicitWidth:  swipeView.width
-                            implicitHeight: sessionCol.implicitHeight
-
-                            ColumnLayout {
-                                id: sessionCol
-                                width: parent.width
-                                spacing: 14
-
-                                // No sessions placeholder
-                                Item {
-                                    visible: statsRoot.activeSessions.length === 0
-                                    Layout.fillWidth: true
-                                    implicitHeight: 80
-                                    StyledText {
-                                        anchors.centerIn: parent
-                                        text: "No active Claude sessions"
-                                        font.pixelSize: Appearance.font.pixelSize.normal
-                                        color: Appearance.colors.colOnSurfaceVariant
-                                    }
-                                }
-
-                                // One card per session
-                                Repeater {
-                                    model: statsRoot.activeSessions
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        required property int index
-
-                                        property var  usage:        statsRoot.usageFor(modelData.sessionId)
-                                        property bool hasUsage:     usage !== null
-                                        property bool isLastActive: hasUsage
-                                        property int  dotSt:        statsRoot.dotState(modelData)
-
-                                        Layout.fillWidth: true
-                                        implicitHeight: sessionCardCol.implicitHeight + 24
-                                        color: cardHover.hovered
-                                            ? Appearance.colors.colLayer1Hover
-                                            : Appearance.colors.colLayer1
-                                        radius: Appearance.rounding.normal
-                                        border.width: isLastActive ? 2 : 1
-                                        border.color: isLastActive
-                                            ? Appearance.colors.colPrimary
-                                            : Appearance.colors.colLayer0Border
-
-                                        HoverHandler { id: cardHover; cursorShape: Qt.PointingHandCursor }
-                                        TapHandler { onTapped: statsRoot.focusSession(modelData) }
-
-                                        ColumnLayout {
-                                            id: sessionCardCol
-                                            anchors { fill: parent; margins: 12 }
-                                            spacing: 10
-
-                                            // ── Header row ──────────────────
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 8
-
-                                                // Working / idle dot
-                                                Rectangle {
-                                                    id: fullDot
-                                                    width: 10; height: 10; radius: 5
-                                                    color: statsRoot.dotColor(dotSt)
-                                                    SequentialAnimation on opacity {
-                                                        running: dotSt === 1
-                                                        loops: Animation.Infinite
-                                                        NumberAnimation { to: 0.3; duration: 800; easing.type: Easing.InOutSine }
-                                                        NumberAnimation { to: 1.0; duration: 800; easing.type: Easing.InOutSine }
-                                                        onStopped: fullDot.opacity = 1
-                                                    }
-                                                }
-
-                                                // cwd
-                                                StyledText {
-                                                    text: modelData.cwd
-                                                    font.pixelSize: Appearance.font.pixelSize.normal
-                                                    font.weight: Font.Medium
-                                                    color: Appearance.colors.colOnSurface
-                                                    elide: Text.ElideLeft
-                                                    Layout.fillWidth: true
-                                                }
-
-                                                // State, in words
-                                                StyledText {
-                                                    text: statsRoot.stateLabel(modelData)
-                                                    font.pixelSize: Appearance.font.pixelSize.smaller
-                                                    font.weight: Font.Medium
-                                    color: statsRoot.dotColor(dotSt)
-                                                }
-
-                                                // kind badge
-                                                Rectangle {
-                                                    implicitHeight: 20
-                                                    implicitWidth: kindLabel.implicitWidth + 12
-                                                    radius: height / 2
-                                                    color: Appearance.colors.colSecondaryContainer
-                                                    StyledText {
-                                                        id: kindLabel
-                                                        anchors.centerIn: parent
-                                                        text: modelData.kind ?? "interactive"
-                                                        font.pixelSize: Appearance.font.pixelSize.smallest
-                                                        color: Appearance.colors.colOnSecondaryContainer
-                                                    }
-                                                }
-                                            }
-
-                                            // ── Sub-info (model + started) ──
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 16
-
-                                                StyledText {
-                                                    text: hasUsage
-                                                        ? statsRoot.modelName(usage.model?.id ?? "")
-                                                        : "PID " + modelData.pid
-                                                    font.pixelSize: Appearance.font.pixelSize.smaller
-                                                    color: Appearance.colors.colOnSurfaceVariant
-                                                }
-
-                                                StyledText {
-                                                    text: {
-                                                        const ms = Date.now() - modelData.startedAt
-                                                        const m  = Math.floor(ms / 60000)
-                                                        const h  = Math.floor(m / 60)
-                                                        return h > 0 ? `${h}h ${m % 60}m` : `${m}m`
-                                                    }
-                                                    font.pixelSize: Appearance.font.pixelSize.smaller
-                                                    color: Appearance.colors.colOutline
-                                                }
-
-                                                Item { Layout.fillWidth: true }
-
-                                                // Cost — only if we have usage data
-                                                StyledText {
-                                                    visible: hasUsage
-                                                    text: "$" + (usage?.cost?.total_cost_usd ?? 0).toFixed(4)
-                                                    font.pixelSize: Appearance.font.pixelSize.smaller
-                                                    color: Appearance.colors.colOnSurface
-                                                }
-                                            }
-
-                                            // ── Context bar (only last-active) ─
-                                            ColumnLayout {
-                                                visible: hasUsage
-                                                Layout.fillWidth: true
-                                                spacing: 4
-
-                                                RowLayout {
-                                                    StyledText {
-                                                        text: "Context"
-                                                        font.pixelSize: Appearance.font.pixelSize.smaller
-                                                        color: Appearance.colors.colOnSurfaceVariant
-                                                    }
-                                                    Item { Layout.fillWidth: true }
-                                                    StyledText {
-                                                        text: (usage?.context_window?.used_percentage ?? 0) + "%  ·  "
-                                                            + statsRoot.fmt(usage?.context_window?.context_window_size ?? 200000) + " ctx"
-                                                        font.pixelSize: Appearance.font.pixelSize.smaller
-                                                        color: Appearance.colors.colOutline
-                                                    }
-                                                }
-
-                                                StyledProgressBar {
-                                                    property int pct: usage?.context_window?.used_percentage ?? 0
-                                                    Layout.fillWidth: true
-                                                    value: pct / 100
-                                                    valueBarHeight: 6
-                                                    valueBarGap: 0
-                                                    trackColor: Appearance.colors.colLayer2
-                                                    highlightColor: pct > 80 ? Appearance.colors.colError
-                                                        : pct > 60  ? Appearance.colors.colSecondary
-                                                        : Appearance.colors.colPrimary
-                                                }
-
-                                                // Token breakdown
-                                                RowLayout {
-                                                    spacing: 16
-                                                    Repeater {
-                                                        model: [
-                                                            { label: "In",    value: usage?.context_window?.current_usage?.input_tokens ?? 0 },
-                                                            { label: "Out",   value: usage?.context_window?.current_usage?.output_tokens ?? 0 },
-                                                            { label: "Cache", value: (usage?.context_window?.current_usage?.cache_read_input_tokens ?? 0)
-                                                                                   + (usage?.context_window?.current_usage?.cache_creation_input_tokens ?? 0) },
-                                                        ]
-                                                        delegate: StyledText {
-                                                            required property var modelData
-                                                            text: modelData.label + ": " + statsRoot.fmt(modelData.value)
-                                                            font.pixelSize: Appearance.font.pixelSize.smaller
-                                                            color: Appearance.colors.colOutline
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // ── Rate limits (from last-active, shared across sessions) ─
-                                Rectangle {
-                                    visible: statsRoot.lastUsage !== null
-                                    Layout.fillWidth: true
-                                    implicitHeight: rateLimitsCol.implicitHeight + 24
-                                    color: Appearance.colors.colLayer1
-                                    radius: Appearance.rounding.normal
-                                    border.width: 1; border.color: Appearance.colors.colLayer0Border
-
-                                    ColumnLayout {
-                                        id: rateLimitsCol
-                                        anchors { fill: parent; margins: 12 }
-                                        spacing: 8
-
-                                        StyledText {
-                                            text: "Rate limits (account-wide)"
-                                            font.pixelSize: Appearance.font.pixelSize.smaller
-                                            color: Appearance.colors.colOnSurfaceVariant
-                                        }
-
-                                        component RateLimitRow: RowLayout {
-                                            property string label: ""
-                                            property int    pct:   0
-                                            Layout.fillWidth: true
-                                            spacing: 10
-                                            StyledText {
-                                                text: label
-                                                font.pixelSize: Appearance.font.pixelSize.small
-                                                color: Appearance.colors.colOnSurfaceVariant
-                                                Layout.preferredWidth: 60
-                                            }
-                                            StyledProgressBar {
-                                                Layout.fillWidth: true
-                                                value: pct / 100
-                                                valueBarHeight: 7
-                                                valueBarGap: 0
-                                                trackColor: Appearance.colors.colLayer2
-                                                highlightColor: pct > 80 ? Appearance.colors.colError : Appearance.colors.colPrimary
-                                            }
-                                            StyledText {
-                                                text: pct + "%"
-                                                font.pixelSize: Appearance.font.pixelSize.small
-                                                color: Appearance.colors.colOnSurface
-                                                Layout.preferredWidth: 36
-                                                horizontalAlignment: Text.AlignRight
-                                            }
-                                        }
-
-                                        RateLimitRow {
-                                            label: "5 hour"
-                                            pct: statsRoot.lastUsage?.rate_limits?.five_hour?.used_percentage ?? 0
-                                        }
-                                        RateLimitRow {
-                                            label: "7 day"
-                                            pct: statsRoot.lastUsage?.rate_limits?.seven_day?.used_percentage ?? 0
-                                        }
-                                    }
-                                }
-
-                            } // sessionCol
-                        } // session page
 
                     } // SwipeView
                 } // mainColumn
