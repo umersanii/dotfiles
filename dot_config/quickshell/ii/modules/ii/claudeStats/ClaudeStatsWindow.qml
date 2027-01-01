@@ -60,7 +60,7 @@ Scope {
             // current_usage.json: full stats for the last-active session
             property var    lastUsage:        null   // parsed current_usage.json
             // sessions/*.json: list of ALL running sessions
-            property var    activeSessions:   []     // [{pid, sessionId, cwd, startedAt, kind}]
+            property var    activeSessions:   []     // [{pid, sessionId, cwd, startedAt, kind, status, waitingFor, statusUpdatedAt}]
             property string credentialsEmail: ""
 
             // current_usage watcher
@@ -116,34 +116,18 @@ Scope {
             Process {
                 id: sessionsProc
                 command: ["python3", "-c", "
-import json,glob,os,re,subprocess,time
-def to_proj(cwd): return re.sub(r'[^a-zA-Z0-9_]','-',cwd)
+import json,glob,os,subprocess
 try:
     _prev=json.load(open('/tmp/claude-sessions.json'))
     _ecache={s['pid']:s.get('email','') for s in _prev if 'pid' in s}
 except:
     _ecache={}
-def check(p):
-    try:
-        sz=os.path.getsize(p);fh=open(p,'rb');fh.seek(max(0,sz-2048));tail=fh.read().decode('utf-8',errors='ignore');fh.close()
-        lines=[l.strip() for l in tail.strip().split('\\n') if l.strip()]
-        for l in reversed(lines):
-            try:
-                d=json.loads(l)
-                t=d.get('type','')
-                # a tool_use stop_reason means Claude is mid-turn (running a tool or
-                # waiting on a permission prompt) — NOT idle. Only a genuine final
-                # assistant reply (no pending tool call) counts as idle.
-                pending_tool=t=='assistant' and d.get('message',{}).get('stop_reason')=='tool_use'
-                idle=(t!='user') and not pending_tool
-                mtime=int(os.path.getmtime(p)*1000)
-                # give fast/auto-approved tool calls a grace period before treating
-                # a stuck tool_use as \"waiting on you\" (green) instead of \"working\"
-                asking=pending_tool and (int(time.time()*1000)-mtime) > 8000
-                return idle,mtime,asking
-            except: continue
-    except: pass
-    return False,0,False
+def alive(s):
+    # A crashed session leaves its file behind, and its pid can be reused, so
+    # compare the process start time too (field 22 of /proc/<pid>/stat).
+    try: st=open(f\"/proc/{s['pid']}/stat\").read().rsplit(')',1)[1].split()
+    except (OSError,KeyError,IndexError): return False
+    return st[0]!='Z' and str(s.get('procStart',st[19]))==st[19]
 def get_email(pid):
     if pid in _ecache: return _ecache[pid]
     try:
@@ -167,24 +151,20 @@ result=[]
 for f in glob.glob(base+'/sessions/*.json'):
     try:
         s=json.load(open(f))
-        sid=s.get('sessionId','')
-        jsonl=f\"{base}/projects/{to_proj(s.get('cwd',''))}/{sid}.jsonl\"
-        if not os.path.exists(jsonl):
-            m=glob.glob(f'{base}/projects/*/{sid}.jsonl')
-            jsonl=m[0] if m else None
-        if jsonl:
-            idle,mtime,asking=check(jsonl)
-            s['working']=not idle
-            s['idleSince']=mtime if idle else 0
-            s['asking']=asking
-        else:
-            s['working']=False;s['idleSince']=0;s['asking']=False
+        if not alive(s): continue
         s['email']=get_email(s.get('pid',0))
         result.append(s)
     except: pass
-tmp='/tmp/.claude-sessions.tmp'
-open(tmp,'w').write(json.dumps(result))
-os.replace(tmp,'/tmp/claude-sessions.json')
+result.sort(key=lambda s:s.get('startedAt',0))
+out=json.dumps(result)
+dst='/tmp/claude-sessions.json'
+try: old=open(dst).read()
+except OSError: old=''
+# Write only on change: each write rebuilds the session rows.
+if out!=old:
+    tmp='/tmp/.claude-sessions.tmp'
+    open(tmp,'w').write(out)
+    os.replace(tmp,dst)
 "]
             }
             Timer {
@@ -240,16 +220,28 @@ while p > 1 and p not in s:
                 onTriggered: statsRoot.nowMs = Date.now()
             }
 
-            // ── Session dot state: 0=working, 1=ready<5min, 2=stale, 3=asking ─
+            // ── Session dot state: 0=working, 1=ready<5min, 2=stale, 3=needs you ─
+            // `status` is written by Claude Code itself: busy | waiting | idle
             // Claude brand orange: #D97757
             readonly property color claudeColor: "#D97757"
             readonly property color askingColor: "#4CAF50"
             function dotState(session) {
-                if (session?.asking ?? false) return 3
-                if (session?.working ?? false) return 0
-                const idleSince = session?.idleSince ?? 0
-                if (idleSince === 0) return 2
-                return (nowMs - idleSince) < 300000 ? 1 : 2
+                const status = session?.status ?? ""
+                if (status === "waiting") return 3
+                if (status === "") return 2
+                if (status !== "idle") return 0
+                return (nowMs - (session.statusUpdatedAt ?? 0)) < 300000 ? 1 : 2
+            }
+            function stateLabel(session) {
+                const status = session?.status ?? ""
+                if (status === "waiting")
+                    return "Needs you" + (session.waitingFor ? ": " + session.waitingFor : "")
+                if (status === "") return "Unknown"
+                if (status === "busy") return "Working"
+                if (status !== "idle") return status
+                const m = Math.floor(Math.max(0, nowMs - (session.statusUpdatedAt ?? nowMs)) / 60000)
+                if (m < 1) return "Idle"
+                return m < 60 ? `Idle ${m}m` : `Idle ${Math.floor(m / 60)}h ${m % 60}m`
             }
             function dotColor(state) {
                 if (state === 3) return askingColor
@@ -454,7 +446,7 @@ while p > 1 and p not in s:
                             color: Appearance.colors.colOnSurface
                         }
                         StyledText {
-                            text: statsRoot.activeSessions.length + " active"
+                            text: statsRoot.activeSessions.length + " open"
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             color: Appearance.colors.colOnSurfaceVariant
                         }
@@ -581,6 +573,12 @@ while p > 1 and p not in s:
                                     color: Appearance.colors.colOnSurface
                                     elide: Text.ElideRight
                                     Layout.fillWidth: true
+                                }
+                                StyledText {
+                                    text: statsRoot.stateLabel(modelData)
+                                    font.pixelSize: Appearance.font.pixelSize.smaller
+                                    color: dotSt === 3 ? statsRoot.askingColor
+                                        : Appearance.colors.colOnSurfaceVariant
                                 }
                                 StyledText {
                                     visible: hasUsage
@@ -1342,6 +1340,14 @@ while p > 1 and p not in s:
                                                     color: Appearance.colors.colOnSurface
                                                     elide: Text.ElideLeft
                                                     Layout.fillWidth: true
+                                                }
+
+                                                // State, in words
+                                                StyledText {
+                                                    text: statsRoot.stateLabel(modelData)
+                                                    font.pixelSize: Appearance.font.pixelSize.smaller
+                                                    color: dotSt === 3 ? statsRoot.askingColor
+                                                        : Appearance.colors.colOnSurfaceVariant
                                                 }
 
                                                 // kind badge
