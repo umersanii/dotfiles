@@ -42,7 +42,8 @@ Singleton {
     }
     readonly property list<var> outputAppNodes: root.appNodes(true)
     readonly property list<var> inputAppNodes: root.appNodes(false)
-    readonly property list<var> outputDevices: root.devices(true)
+    // Easy Effects follows the default sink, so it must never be the default itself
+    readonly property list<var> outputDevices: root.devices(true).filter(node => node.name !== "easyeffects_sink")
     readonly property list<var> inputDevices: root.devices(false)
 
     // Signals
