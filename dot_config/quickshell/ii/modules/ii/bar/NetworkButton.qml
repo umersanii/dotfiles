@@ -23,21 +23,8 @@ MouseArea {
     }
     readonly property string icon: problem ? (Network.connectivity === "none" ? Network.materialSymbol : "cloud_off") : Network.materialSymbol
 
-    // shown from 100 KB/s, kept until traffic has been quiet for a while
-    readonly property real down: ResourceUsage.networkDownloadSpeed
-    readonly property real up: ResourceUsage.networkUploadSpeed
-    readonly property bool busy: Math.max(down, up) >= 100
-    property bool showSpeed: false
-    onBusyChanged: if (busy) showSpeed = true
-
     function formatSpeed(kbps) {
         return kbps >= 1000 ? `${(kbps / 1024).toFixed(1)} MB/s` : `${Math.round(kbps)} KB/s`;
-    }
-
-    Timer {
-        interval: 6000
-        running: root.showSpeed && !root.busy
-        onTriggered: root.showSpeed = false
     }
 
     RowLayout {
@@ -58,13 +45,13 @@ MouseArea {
         }
         StyledText {
             id: speedText
-            visible: root.showSpeed && !root.problem
+            visible: ResourceUsage.networkActive && !root.problem
             // fixed width, so the bar doesn't shuffle as digits change
             Layout.preferredWidth: speedMetrics.width
             horizontalAlignment: Text.AlignRight
             font.pixelSize: Appearance.font.pixelSize.smaller
             color: "#8a8a8a"
-            text: (root.up > root.down ? "↑" : "↓") + root.formatSpeed(Math.max(root.down, root.up))
+            text: (ResourceUsage.networkUploading ? "↑" : "↓") + root.formatSpeed(ResourceUsage.networkPeakSpeed)
         }
     }
 

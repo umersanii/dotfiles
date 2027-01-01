@@ -33,6 +33,18 @@ Singleton {
     property real networkDownloadSpeed: 0  // KB/s
     property real networkUploadSpeed: 0    // KB/s
     property var previousNetworkStats
+    readonly property real networkPeakSpeed: Math.max(networkDownloadSpeed, networkUploadSpeed)
+    readonly property bool networkUploading: networkUploadSpeed > networkDownloadSpeed
+    // a real transfer: on from 100 KB/s, off after 6 s of quiet
+    readonly property bool networkBusy: networkPeakSpeed >= 100
+    property bool networkActive: false
+    onNetworkBusyChanged: if (networkBusy) networkActive = true
+
+    Timer {
+        interval: 6000
+        running: root.networkActive && !root.networkBusy
+        onTriggered: root.networkActive = false
+    }
 
     property string maxAvailableMemoryString: kbToGbString(ResourceUsage.memoryTotal)
     property string maxAvailableSwapString: kbToGbString(ResourceUsage.swapTotal)

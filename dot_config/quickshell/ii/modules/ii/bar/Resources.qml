@@ -75,12 +75,13 @@ MouseArea {
         }
 
         Resource {
-            iconName: "cloud_download"
-            percentage: Math.min(1, (ResourceUsage.networkDownloadSpeed + ResourceUsage.networkUploadSpeed) / 2 / 12800)
-            shown: (ResourceUsage.networkDownloadSpeed > 0 || ResourceUsage.networkUploadSpeed > 0) ||
-                root.alwaysShowAllResources
+            // only during a real transfer; the arrow is its direction
+            iconName: ResourceUsage.networkUploading ? "arrow_upward" : "arrow_downward"
+            // log scale, 10 KB/s = empty to 12.5 MB/s = full, so everyday speeds are visible
+            percentage: Math.max(0, Math.min(1, Math.log10(Math.max(1, ResourceUsage.networkPeakSpeed) / 10) / Math.log10(1280)))
+            shown: ResourceUsage.networkActive || root.alwaysShowAllResources
             Layout.leftMargin: shown ? 3 : 0
-            warningThreshold: Config.options.bar.resources.cpuWarningThreshold
+            warningThreshold: 101 // fast is not a fault: never red
         }
 
     }
