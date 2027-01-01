@@ -143,8 +143,9 @@ Singleton {
                 if (parts.length >= 10) {
                     // Remove trailing colon from interface name if present
                     const ifaceName = parts[0].replace(':', '')
-                    // Skip loopback, virtual and docker interfaces
-                    if (!ifaceName.includes('lo') && !ifaceName.includes('docker') && !ifaceName.includes('veth')) {
+                    // Skip loopback, virtual and docker interfaces, and VPN tunnels
+                    // (their traffic is already counted on the physical link)
+                    if (!/^(lo$|docker|veth|br-|virbr|tun|wg|proton|tailscale|CloudflareWARP|ipv6leak)/.test(ifaceName)) {
                         totalRxBytes += Number(parts[1]) || 0
                         totalTxBytes += Number(parts[9]) || 0
                     }

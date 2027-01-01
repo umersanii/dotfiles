@@ -31,6 +31,8 @@ Singleton {
         return b.strength - a.strength;
     })
     property string wifiStatus: "disconnected"
+    property string connectivity: "unknown" // none, portal, limited, full, unknown
+    property string vpnServer: "" // e.g. "NL-FREE#15", empty when Proton VPN is off
 
     property string networkName: ""
     property int networkStrength
@@ -193,6 +195,7 @@ Singleton {
         updateConnectionType.startCheck();
         wifiStatusProcess.running = true
         updateNetworkName.running = true;
+        updateVpn.running = true;
         updateNetworkStrength.running = true;
         hotspotStatusProc.running = true;
     }
@@ -227,7 +230,7 @@ Singleton {
             let hasWifi = false;
             let wifiStatus = "disconnected";
             lines.forEach(line => {
-                if (line.includes("ethernet") && line.includes("connected"))
+                if (line.startsWith("ethernet:connected"))
                     hasEthernet = true;
                 else if (line.includes("wifi:")) {
                     if (line.includes("disconnected")) {
@@ -250,6 +253,7 @@ Singleton {
                     }
                 }
             });
+            root.connectivity = connectivity;
             root.wifiStatus = wifiStatus;
             root.ethernet = hasEthernet;
             root.wifi = hasWifi;
@@ -263,6 +267,19 @@ Singleton {
         stdout: SplitParser {
             onRead: data => {
                 root.networkName = data;
+            }
+        }
+    }
+
+    // Proton's CLI brings the tunnel up as a connection named "ProtonVPN <server>"
+    Process {
+        id: updateVpn
+        command: ["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show", "--active"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const line = text.split("\n").find(l => l.startsWith("ProtonVPN") && l.endsWith(":wireguard"));
+                root.vpnServer = line ? line.replace(/^ProtonVPN\s*/, "").replace(/:wireguard$/, "") : "";
             }
         }
     }
