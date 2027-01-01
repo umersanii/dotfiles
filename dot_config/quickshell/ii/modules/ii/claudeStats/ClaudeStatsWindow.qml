@@ -260,11 +260,14 @@ if out!=old:
 
             // ── Session dot state: 0=working, 1=ready<5min, 2=stale, 3=needs you ─
             // `status` is written by Claude Code itself: busy | waiting | idle
-            // One hue per state, on the dot and its label alike
+            // Only the two states worth a glance get a hue; the rest differ by brightness,
+            // since the names already carry their statusline's tint.
             readonly property color workingColor: "#D97757"   // Claude brand orange
             readonly property color askingColor:  "#4CAF50"   // green: your turn
-            readonly property color readyColor:   "#4FC3F7"   // blue: just finished
-            readonly property color staleColor:   "#8a8a8a"   // grey: idle a while
+            readonly property color readyColor:   "#ffffff"   // white: just finished
+            readonly property color staleColor:   "#5a5a5a"   // grey: idle a while
+            // The label repeats the colour only when it is your turn
+            function labelColor(state) { return state === 3 ? askingColor : Appearance.colors.colOnSurfaceVariant }
             function dotState(session) {
                 const status = session?.status ?? ""
                 if (status === "waiting") return 3
@@ -614,8 +617,7 @@ if out!=old:
                                 StyledText {
                                     text: statsRoot.stateLabel(modelData)
                                     font.pixelSize: Appearance.font.pixelSize.smaller
-                                    font.weight: Font.Medium
-                                    color: statsRoot.dotColor(dotSt)
+                                    color: statsRoot.labelColor(dotSt)
                                 }
                                 StyledText {
                                     visible: hasUsage
@@ -834,8 +836,8 @@ if out!=old:
                                         detail: past?.prompt ?? ""
                                         folder: statsRoot.shortPath(modelData.cwd) + (ctx >= 0 ? `  ·  ${ctx}% context` : "")
                                         status: statsRoot.stateLabel(modelData)
-                                        statusColor: statsRoot.dotColor(statsRoot.dotState(modelData))
-                                        dotColor: statusColor
+                                        statusColor: statsRoot.labelColor(statsRoot.dotState(modelData))
+                                        dotColor: statsRoot.dotColor(statsRoot.dotState(modelData))
                                         onPicked: statsRoot.focusSession(modelData)
                                     }
                                 }

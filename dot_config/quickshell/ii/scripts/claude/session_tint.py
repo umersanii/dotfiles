@@ -13,8 +13,8 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-# Near-white, so it reads as white text with a tint while the 12 hues stay apart.
-LIGHTNESS, SATURATION = 0.82, 0.65
+# White text with a hint of the hue: the state dot must stay the strongest colour in a row.
+LIGHTNESS, SATURATION = 0.86, 0.32
 
 try:
     _loader = SourceFileLoader("cc_tint_config", str(Path.home() / ".local/bin/cc-tint-config.py"))
