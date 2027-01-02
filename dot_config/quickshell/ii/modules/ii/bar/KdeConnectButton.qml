@@ -75,11 +75,8 @@ Item {
         }
     }
 
-    // Battery-based color: red <=5%, yellow <=20%, green >=80%, default otherwise
-    property color batteryColor: root.batteryLevel <= 5 ? "#F44336"
-        : root.batteryLevel <= 20 ? "#FBBC04"
-        : root.batteryLevel >= 80 ? "#4CAF50"
-        : Appearance.colors.colOnLayer0
+    // same rule as the other bar icons: white = fine, red = needs you (phone battery low)
+    property color batteryColor: root.batteryLevel >= 0 && root.batteryLevel <= 15 ? "#ff5555" : "#ffffff"
 
     MouseArea {
         id: buttonMouseArea
@@ -95,7 +92,7 @@ Item {
             id: phoneIcon
             anchors.centerIn: parent
             text: root.deviceReachable ? "smartphone" : "phonelink_off"
-            iconSize: 18
+            iconSize: Appearance.font.pixelSize.larger
             color: root.batteryColor
         }
     }

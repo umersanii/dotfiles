@@ -407,104 +407,115 @@ Item { // Bar content region
             spacing: 5
             layoutDirection: Qt.RightToLeft
 
-            // Battery: first child of a RightToLeft row = far right, so it takes the screen-edge margin
-            BarGroup {
-                visible: (root.useShortenedForm < 2 && Battery.available)
+            // Two pills: this laptop (far right) and the devices it talks to.
+            // Every icon follows one rule: white = fine, grey = off, red = needs you.
+            BarGroup { // This laptop. First child of a RightToLeft row = far right, so it takes the screen-edge margin
                 Layout.alignment: Qt.AlignVCenter
                 Layout.rightMargin: Appearance.rounding.screenRounding
+
+                RippleButton { // Right sidebar button
+                    id: rightSidebarButton
+
+                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                    Layout.fillWidth: false
+
+                    implicitWidth: Math.max(28, indicatorsRowLayout.implicitWidth + 10)
+                    implicitHeight: indicatorsRowLayout.implicitHeight + 6 * 2
+
+                    buttonRadius: Appearance.rounding.full
+                    borderWidth: 0
+                    colBackground: ColorUtils.transparentize(Appearance.colors.colLayer1Hover, 1)
+                    colBackgroundHover: Appearance.colors.colLayer1Hover
+                    colRipple: Appearance.colors.colLayer1Active
+                    colBackgroundToggled: Appearance.colors.colSecondaryContainer
+                    colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
+                    colRippleToggled: Appearance.colors.colSecondaryContainerActive
+                    toggled: GlobalStates.sidebarRightOpen
+                    property color colText: toggled ? Appearance.m3colors.m3onSecondaryContainer : Appearance.colors.colOnLayer0
+
+                    Behavior on colText {
+                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                    }
+
+                    onPressed: {
+                        GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen;
+                    }
+
+                    RowLayout {
+                        id: indicatorsRowLayout
+                        anchors.centerIn: parent
+                        spacing: 12
+
+                        Revealer {
+                            reveal: Audio.sink?.audio?.muted ?? false
+                            Layout.fillHeight: true
+                            MaterialSymbol {
+                                text: "volume_off"
+                                iconSize: Appearance.font.pixelSize.larger
+                                color: rightSidebarButton.colText
+                            }
+                        }
+                        Revealer {
+                            reveal: Audio.source?.audio?.muted ?? false
+                            Layout.fillHeight: true
+                            MaterialSymbol {
+                                text: "mic_off"
+                                iconSize: Appearance.font.pixelSize.larger
+                                color: rightSidebarButton.colText
+                            }
+                        }
+                        HyprlandXkbIndicator {
+                            Layout.alignment: Qt.AlignVCenter
+                            color: rightSidebarButton.colText
+                        }
+                        Revealer {
+                            reveal: Notifications.silent || Notifications.unread > 0
+                            Layout.fillHeight: true
+                            NotificationUnreadCount {
+                                id: notificationUnreadCount
+                            }
+                        }
+                        MaterialSymbol {
+                            visible: BluetoothStatus.available
+                            text: BluetoothStatus.connected ? "bluetooth_connected" : BluetoothStatus.enabled ? "bluetooth" : "bluetooth_disabled"
+                            iconSize: Appearance.font.pixelSize.larger
+                            // grey = off, like the other icons
+                            color: BluetoothStatus.enabled ? rightSidebarButton.colText : "#8a8a8a"
+                        }
+                    }
+                }
+
+                NetworkButton {
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
                 BatteryIndicator {
+                    visible: root.useShortenedForm < 2 && Battery.available
                     Layout.alignment: Qt.AlignVCenter
                 }
             }
 
-            RippleButton { // Right sidebar button
-                id: rightSidebarButton
+            BarGroup { // Devices
+                visible: kdeConnectButton.deviceReachable || piButton.reachable || tailscaleButton.available
+                Layout.alignment: Qt.AlignVCenter
 
-                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                Layout.fillWidth: false
-
-                implicitWidth: indicatorsRowLayout.implicitWidth + 12 * 2
-                implicitHeight: indicatorsRowLayout.implicitHeight + 6 * 2
-
-                buttonRadius: Appearance.rounding.full
-                colBackground: barRightSideMouseArea.hovered ? Appearance.colors.colLayer1Hover : ColorUtils.transparentize(Appearance.colors.colLayer1Hover, 1)
-                colBackgroundHover: Appearance.colors.colLayer1Hover
-                colRipple: Appearance.colors.colLayer1Active
-                colBackgroundToggled: Appearance.colors.colSecondaryContainer
-                colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
-                colRippleToggled: Appearance.colors.colSecondaryContainerActive
-                toggled: GlobalStates.sidebarRightOpen
-                property color colText: toggled ? Appearance.m3colors.m3onSecondaryContainer : Appearance.colors.colOnLayer0
-
-                Behavior on colText {
-                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                KdeConnectButton {
+                    id: kdeConnectButton
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: deviceReachable
                 }
 
-                onPressed: {
-                    GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen;
+                PiButton {
+                    id: piButton
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: reachable
                 }
 
-                RowLayout {
-                    id: indicatorsRowLayout
-                    anchors.centerIn: parent
-                    spacing: 12
-
-                    Revealer {
-                        reveal: Audio.sink?.audio?.muted ?? false
-                        Layout.fillHeight: true
-                        MaterialSymbol {
-                            text: "volume_off"
-                            iconSize: Appearance.font.pixelSize.larger
-                            color: rightSidebarButton.colText
-                        }
-                    }
-                    Revealer {
-                        reveal: Audio.source?.audio?.muted ?? false
-                        Layout.fillHeight: true
-                        MaterialSymbol {
-                            text: "mic_off"
-                            iconSize: Appearance.font.pixelSize.larger
-                            color: rightSidebarButton.colText
-                        }
-                    }
-                    HyprlandXkbIndicator {
-                        Layout.alignment: Qt.AlignVCenter
-                        color: rightSidebarButton.colText
-                    }
-                    Revealer {
-                        reveal: Notifications.silent || Notifications.unread > 0
-                        Layout.fillHeight: true
-                        NotificationUnreadCount {
-                            id: notificationUnreadCount
-                        }
-                    }
-                    MaterialSymbol {
-                        visible: BluetoothStatus.available
-                        text: BluetoothStatus.connected ? "bluetooth_connected" : BluetoothStatus.enabled ? "bluetooth" : "bluetooth_disabled"
-                        iconSize: Appearance.font.pixelSize.larger
-                        color: rightSidebarButton.colText
-                    }
+                TailscaleButton {
+                    id: tailscaleButton
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: available
                 }
-            }
-
-            NetworkButton {
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            TailscaleButton {
-                Layout.alignment: Qt.AlignVCenter
-                visible: available
-            }
-
-            PiButton {
-                Layout.alignment: Qt.AlignVCenter
-                visible: reachable
-            }
-
-            KdeConnectButton {
-                id: kdeConnectButton
-                Layout.alignment: Qt.AlignVCenter
-                visible: deviceReachable
             }
 
             SysTray {

@@ -22,7 +22,7 @@ MouseArea {
         id: batteryProgress
         anchors.centerIn: parent
         value: percentage
-        highlightColor: isCharging ? "#22C55E" : (percentage <= 0.10 ? Appearance.colors.colError : (percentage <= 0.20 ? "#FBBC04" : Appearance.colors.colOnSecondaryContainer))
+        highlightColor: !isCharging && isLow ? "#ff5555" : Appearance.colors.colOnSecondaryContainer // charging is shown by the bolt
 
         Item {
             anchors.centerIn: parent

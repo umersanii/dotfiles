@@ -8,7 +8,7 @@ import QtQuick.Layouts
 // while Proton VPN is up. Next to it, the live speed while something is really transferring. Red = no internet.
 MouseArea {
     id: root
-    implicitWidth: row.implicitWidth + 10
+    implicitWidth: Math.max(28, row.implicitWidth + 10)
     implicitHeight: Appearance.sizes.barHeight
 
     hoverEnabled: !Config.options.bar.tooltips.clickToShow
