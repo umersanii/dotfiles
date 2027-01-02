@@ -1,9 +1,9 @@
 [Unit]
-Description=Check daily whether the weekly Pi image backup is due
+Description=Check hourly whether the weekly Pi image backup is due
 
 [Timer]
-OnCalendar=daily
-RandomizedDelaySec=1h
+OnCalendar=hourly
+RandomizedDelaySec=5m
 # laptop asleep at the scheduled time -> run on next wake
 Persistent=true
 

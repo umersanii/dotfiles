@@ -24,12 +24,35 @@ BOOT_START=8192         # sectors, same layout as the original card
 BOOT_SECTORS=1048576    # 512 MiB
 ROOT_GIB=48             # fits any 64GB card; Pi uses ~29G
 SWAP_MB=2048            # /swapfile is excluded from the copy and recreated here
+WAIT_SECS=300           # keep trying the Pi this long (network is often still down right after wake)
+STALE_DAYS=10           # notify when the last good image is older than this
+STAMP=$OUT_DIR/last-success
+WARNED=$OUT_DIR/last-warning
 
 ssh_pi() { runuser -u "$USER_NAME" -- ssh -o BatchMode=yes -o ConnectTimeout=15 "$PI" "$@"; }
 RSYNC_SSH="runuser -u $USER_NAME -- ssh -o BatchMode=yes -o ConnectTimeout=15"
 
+# Runs on every exit, so an offline Pi and a failed run both get noticed. At most one
+# notification a day; only marked as sent if the desktop actually took it.
+warn_if_stale() {
+    [[ $EUID -eq 0 ]] || return 0
+    local now last=0 warned=0 msg uid
+    now=$(date +%s)
+    [[ -f "$STAMP" ]] && last=$(date -d "$(cat "$STAMP")" +%s)
+    (( now - last > STALE_DAYS * 86400 )) || return 0
+    [[ -f "$WARNED" ]] && warned=$(stat -c %Y "$WARNED")
+    (( now - warned > 86400 )) || return 0
+    if (( last )); then msg="Last good image is $(( (now - last) / 86400 )) days old."
+    else msg="No image has ever completed."; fi
+    uid=$(id -u "$USER_NAME")
+    runuser -u "$USER_NAME" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        timeout 10 notify-send -u critical -a "Pi backup" "Pi backup is overdue" \
+        "$msg See: journalctl -u pi-image-backup" && touch "$WARNED"
+}
+
 LOOP=""
 cleanup() {
+    warn_if_stale || true
     mountpoint -q "$MNT/boot/firmware" && umount "$MNT/boot/firmware"
     mountpoint -q "$MNT" && umount "$MNT"
     [[ -n "$LOOP" ]] && losetup -d "$LOOP"
@@ -38,16 +61,20 @@ cleanup() {
 trap cleanup EXIT
 
 [[ $EUID -eq 0 ]] || { echo "must run as root" >&2; exit 1; }
-# the timer fires daily; only actually run once a week (pass --force to override),
-# so a day the Pi is offline just retries tomorrow instead of next week
-STAMP=$OUT_DIR/last-success
+# the timer fires hourly; only actually run once a week (pass --force to override),
+# so when the Pi is offline it just retries next hour instead of next week
 if [[ "${1:-}" != "--force" && -f "$STAMP" ]] &&
    (( $(date +%s) - $(date -d "$(cat "$STAMP")" +%s) < 7 * 86400 )); then
     echo "last image from $(cat "$STAMP"), not due yet"; exit 0
 fi
 modprobe -q loop 2>/dev/null || [[ -d /sys/module/loop ]] || {
     echo "loop module unavailable (kernel upgraded without reboot?) - reboot, then it runs on the next timer" >&2; exit 75; }
-ssh_pi true || { echo "Pi unreachable, skipping this run" >&2; exit 75; }
+deadline=$((SECONDS + WAIT_SECS))
+until err=$(ssh_pi true 2>&1); do
+    (( SECONDS < deadline )) || {
+        echo "Pi unreachable for ${WAIT_SECS}s, skipping this run: $err" >&2; exit 75; }
+    sleep 10
+done
 
 echo "==> dumping databases on the Pi"
 ssh_pi 'set -e
@@ -57,7 +84,6 @@ ssh_pi 'set -e
     sudo -n ls -lh /var/backups/pi-image/'
 
 mkdir -p "$OUT_DIR" "$MNT"
-chown "$USER_NAME:$USER_NAME" "$OUT_DIR"
 chown "$USER_NAME:$USER_NAME" "$OUT_DIR"
 if [[ ! -f "$IMG" ]]; then
     echo "==> creating new image ($((ROOT_GIB + 1)) GiB sparse)"
