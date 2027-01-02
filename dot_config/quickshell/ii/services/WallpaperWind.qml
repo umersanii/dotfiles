@@ -334,9 +334,9 @@ Singleton {
     readonly property real minutes: now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60
 
     // t: 0 rising, 1 setting, beyond = below the horizon. East (rising) is on the left.
-    function place(t, downLength, upLength) {
+    function place(t, downLength, upLength, height = 1) {
         const tNight = t > 1 ? (t - 1) * upLength / downLength : 0;
-        const alt = t <= 1 ? Math.sin(Math.PI * t) : -Math.sin(Math.PI * Math.min(1, tNight));
+        const alt = t <= 1 ? height * Math.sin(Math.PI * t) : -Math.sin(Math.PI * Math.min(1, tNight));
         const x = t <= 1 ? t : tNight < 0.5 ? 1 : 0;
         // -1 rising .. 1 setting, and gently back while below the horizon
         const lean = t <= 1 ? -Math.cos(Math.PI * t) : Math.cos(Math.PI * Math.min(1, tNight));
@@ -347,14 +347,40 @@ Singleton {
         const since = (minutes - sunrise + 1440) % 1440;
         return place(since / dayLength, 1440 - dayLength, dayLength);
     }
-    // 0 new, 0.25 first quarter, 0.5 full. Counted from the new moon of 2000-01-06 18:14 UTC.
-    readonly property real moonPhase: ((now.getTime() / 86400000 - 10962.7597) / 29.530588853) % 1
+    // The real moon over the place the weather is for, good to a minute or two
+    function moonSky(ms, latitude, longitude) {
+        const rad = Math.PI / 180, s = a => Math.sin(a * rad), c = a => Math.cos(a * rad);
+        const d = ms / 86400000 - 10957.5, T = d / 36525; // days and centuries since 2000-01-01 12:00 UTC
+        const L = 218.3165 + 481267.8813 * T, M = 357.5291 + 35999.0503 * T, m = 134.9634 + 477198.8675 * T;
+        const E = 297.8502 + 445267.1114 * T, F = 93.2721 + 483202.0175 * T;
+        const lon = L + 6.289 * s(m) + 1.274 * s(2 * E - m) + 0.658 * s(2 * E) + 0.214 * s(2 * m) - 0.186 * s(M) - 0.114 * s(2 * F)
+            + 0.059 * s(2 * E - 2 * m) + 0.057 * s(2 * E - M - m) + 0.053 * s(2 * E + m) + 0.046 * s(2 * E - M);
+        const lat = 5.128 * s(F) + 0.281 * s(m + F) + 0.278 * s(m - F) + 0.173 * s(2 * E - F);
+        const sunLon = 280.4665 + 36000.7698 * T + 1.915 * s(M) + 0.020 * s(2 * M);
+        const tilt = 23.4393;
+        const ra = Math.atan2(s(lon) * c(tilt) - Math.tan(lat * rad) * s(tilt), c(lon)) / rad;
+        const dec = Math.asin(s(lat) * c(tilt) + c(lat) * s(tilt) * s(lon)) / rad;
+        const hour = 280.46062 + 360.98564737 * d + longitude - ra; // 0 = due south
+        // Half of its way above the horizon, in degrees of turning
+        const half = Math.acos(Math.max(-0.99, Math.min(0.99, (s(0.125) - s(latitude) * s(dec)) / (c(latitude) * c(dec))))) / rad;
+        return {
+            phase: (((lon - sunLon) % 360 + 360) % 360) / 360,
+            since: ((hour + half) % 360 + 360) % 360,
+            up: 2 * half,
+            peak: 90 - Math.abs(latitude - dec)
+        };
+    }
+    readonly property var moonNow: {
+        const here = Weather.getCityCoordinates(Weather.city);
+        const gps = Weather.gpsActive && Weather.location.valid;
+        return moonSky(now.getTime(), gps ? Weather.location.lat : here.lat, gps ? Weather.location.long : here.lon);
+    }
+    readonly property real moonPhase: moonNow.phase // 0 new, 0.25 first quarter, 0.5 full
     readonly property var moon: {
-        // Crosses the sky later than the sun by its phase; a full moon is up for about the length of the night
-        const up = 720 + (dayLength - 720) * Math.cos(2 * Math.PI * moonPhase);
-        const rise = (sunrise + sunset) / 2 + moonPhase * 1440 - up / 2;
-        const since = ((minutes - rise) % 1440 + 1440) % 1440;
-        return place(since / up, 1440 - up, up);
+        const m = moonNow;
+        // Low moons pass lower than high ones, but all of them clear the crown of the tree
+        const height = 0.62 + 0.38 * Math.sin(Math.max(0, m.peak) * Math.PI / 180);
+        return place(m.since / m.up, 360 - m.up, m.up, height);
     }
 
     Timer {
